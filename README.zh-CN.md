@@ -1,6 +1,8 @@
 # 文档资源管理器 · Document Explorer
 
-在独立页签中用大图标浏览思源笔记。沿用已有的笔记本、文档层级和图标。打开正文后，资源管理器会保留在原页签。
+像使用 Windows 文件资源管理器一样，以大图标方式浏览和管理思源文档树。
+
+Document Explorer 在独立页签中展示你已有的笔记本结构和自定义图标。你可以通过单击或框选来选择多篇文档，拖拽调整顺序，或批量移动、复制和删除文档。打开正文后，资源管理器会保留原来的浏览位置。
 
 [English](README.md) · [项目主页](https://github.com/clovv-tinypanda/siyuan-plugin-document-explorer)
 

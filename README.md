@@ -1,6 +1,8 @@
 # Document Explorer
 
-Browse SiYuan notebooks in a dedicated large-icon tab. Use existing icons to find notes, open a document without losing your place, and organize several documents at once.
+Browse and manage your SiYuan document tree with large icons, just like in Windows File Explorer.
+
+Document Explorer displays your existing notebook structure and custom icons in a dedicated tab. Select multiple documents with clicks or by dragging a selection box, drag to reorder them, or move, copy, and delete them in batches. When you open a note, the explorer keeps your place.
 
 [简体中文](README.zh-CN.md)
 

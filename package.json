@@ -1,6 +1,6 @@
 {
   "name": "siyuan-plugin-document-explorer",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "scripts": {
     "build": "tsc --noEmit && webpack --mode production && node package.cjs",

@@ -1,7 +1,7 @@
 {
   "name": "siyuan-plugin-document-explorer",
   "author": "clovv-tinypanda",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "url": "https://github.com/clovv-tinypanda/siyuan-plugin-document-explorer",
   "minAppVersion": "3.9.0",
   "backends": [
@@ -19,8 +19,8 @@
     "zh-CN": "文档资源管理器"
   },
   "description": {
-    "default": "Browse notes by icon. Select, drag, reorder and move documents in a dedicated tab.",
-    "zh-CN": "在独立页签中用大图标浏览笔记本和文档，支持框选、拖拽排序与批量移动。"
+    "default": "Browse and manage your SiYuan document tree with large icons, just like in Windows File Explorer.",
+    "zh-CN": "像使用 Windows 文件资源管理器一样，以大图标方式浏览和管理思源文档树。"
   },
   "readme": {
     "default": "README.md",
