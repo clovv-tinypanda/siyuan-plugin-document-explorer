@@ -1,0 +1,26 @@
+{
+  "name": "siyuan-plugin-document-explorer",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "build": "tsc --noEmit && webpack --mode production && node package.cjs",
+    "dev": "webpack --mode development --watch",
+    "test": "node --test tests/explorer.cjs",
+    "verify": "pnpm build && pnpm test && node tests/package-check.cjs"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "fflate": "^0.8.4",
+    "playwright": "1.56.1",
+    "prettier": "^3.10.3",
+    "siyuan": "1.3.0",
+    "ts-loader": "^9.6.2",
+    "typescript": "^5.9.3",
+    "webpack": "^5.114.1",
+    "webpack-cli": "^6.0.1"
+  },
+  "author": "clovv-tinypanda",
+  "license": "MIT",
+  "repository": "https://github.com/clovv-tinypanda/siyuan-plugin-document-explorer",
+  "packageManager": "pnpm@11.25.0"
+}
