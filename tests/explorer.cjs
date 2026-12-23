@@ -13,12 +13,25 @@ test("navigation, multi-selection, marquee, drag cancellation, delete review, ic
   await page.evaluate(
     ({ lang, script }) => {
       window.siyuan = { storage: { "local-images": { file: "1f4c4" } } };
-      window.saved = { auto: true };
+      window.saved = { auto: true, pins: [] };
+      document.addEventListener("click", () => {
+        window.menuItems = [];
+      });
       window.calls = [];
       window.messages = [];
       window.writes = [];
       window.Lute = { NewNodeID: () => "5" };
       window.mock = {
+        Menu: class {
+          items = [];
+          addSeparator() {}
+          addItem(item) {
+            this.items.push(item);
+          }
+          open() {
+            window.menuItems = this.items;
+          }
+        },
         confirm(title, html, approve) {
           window.approve = approve;
           window.review = html;
@@ -45,7 +58,16 @@ test("navigation, multi-selection, marquee, drag cancellation, delete review, ic
           }
         },
         Setting: class {
-          addItem() {}
+          addItem(option) {
+            window.settingsPanel = option.createActionElement();
+            window.settingsPanel.querySelectorAll("nav button")[2].click();
+            window.previewSetting =
+              window.settingsPanel.querySelector("select");
+          }
+        },
+        getFrontend: () => "desktop",
+        openWindow(opts) {
+          window.standalone = opts.doc.id;
         },
         openTab(opts) {
           if (opts.custom)
@@ -56,6 +78,58 @@ test("navigation, multi-selection, marquee, drag cancellation, delete review, ic
           window.messages.push(msg);
         },
         async fetchSyncPost(route, body) {
+          if (route.endsWith("/fullTextSearchBlock")) {
+            if (body.query === "slow")
+              await new Promise((r) => setTimeout(r, 500));
+            return {
+              code: 0,
+              data: {
+                pageCount: 1,
+                blocks: ["2", "2", "3"].map((rootID) => ({
+                  box: "1",
+                  rootID,
+                  type: "NodeParagraph",
+                  content: "<mark>test</mark> <img src=x>",
+                })),
+              },
+            };
+          }
+          if (route.endsWith("/getDocPaths"))
+            return {
+              code: 0,
+              data: {
+                documents: body.ids.map((id) => ({
+                  id,
+                  segments: [{ text: "Duplicate" }],
+                })),
+              },
+            };
+          if (route.endsWith("/template/manage"))
+            return {
+              code: 0,
+              data: [
+                { path: "Work", isDir: true },
+                { path: "Work/Weekly.md", isDir: false },
+              ],
+            };
+          if (route.endsWith("/getDoc"))
+            return {
+              code: 0,
+              data: {
+                blockCount: 1,
+                content:
+                  '<div data-type="NodeHeading">Excerpt ' +
+                  body.id +
+                  '<script>bad()</script><img src="https://example.com/img.png"></div>',
+              },
+            };
+          if (route.endsWith("/getDocInfo"))
+            return {
+              code: 0,
+              data: { ial: { updated: "20261222123456" }, subFileCount: 1 },
+            };
+          if (route.endsWith("/getTreeStat"))
+            return { code: 0, data: { stat: { wordCount: 42 } } };
           if (/renameDoc|createDoc|moveDocs|removeDoc/.test(route)) {
             window.writes.push([route, body]);
             return { code: 0, data: { id: "5" } };
@@ -89,6 +163,7 @@ test("navigation, multi-selection, marquee, drag cancellation, delete review, ic
                           {
                             name: window.renamed ? "Updated.sy" : "Parent.sy",
                             id: "2",
+                            mtime: 100,
                             path: "/2.sy",
                             icon: "1f40d",
                             subFileCount: 1,
@@ -96,6 +171,7 @@ test("navigation, multi-selection, marquee, drag cancellation, delete review, ic
                           {
                             name: "<b>plain</b>.sy",
                             id: "3",
+                            mtime: 200,
                             icon: "https://example.com/test.png",
                           },
                         ]
@@ -115,7 +191,23 @@ test("navigation, multi-selection, marquee, drag cancellation, delete review, ic
       script: fs.readFileSync("dist/index.js", "utf8"),
     },
   );
-  const tiles = page.locator(".de-tile");
+  const tiles = page.locator(".de-grid .de-tile");
+  const pin = page.locator(".de-pins .de-tile");
+  const star = page.getByTitle("Quick access", { exact: true });
+  await star.click();
+  await page.waitForFunction(() => window.menuItems?.[0]?.disabled);
+  await tiles.first().dblclick();
+  await page.getByText("Parent", { exact: true }).waitFor();
+  await star.click();
+  await page.waitForFunction(
+    () => window.menuItems?.[0]?.label === "Pin current folder",
+  );
+  await page.evaluate(() => window.menuItems[0].click());
+  await page.getByTitle("Home", { exact: true }).click();
+  await pin.waitFor();
+  assert.equal(await pin.locator(".de-label").innerText(), "Book");
+  await page.locator(".de-heading").first().click();
+  assert.ok(await pin.isHidden());
   await tiles.first().waitFor();
   assert.equal(await tiles.count(), 1);
   await tiles.first().dblclick();
@@ -128,6 +220,224 @@ test("navigation, multi-selection, marquee, drag cancellation, delete review, ic
   const selected = page.locator(".de-selected");
   const key = (k) => page.keyboard.press(k);
   const count = async (n) => assert.equal(await selected.count(), n);
+  const preview = page.locator(".de-preview");
+  assert.ok(await preview.isHidden());
+  await tiles.first().click();
+  await key("Alt+p");
+  await preview.getByText("Excerpt 2").waitFor();
+  assert.equal(await preview.locator("script,img").count(), 0);
+  await preview.getByText("Details").click();
+  await preview.getByText("2026-12-22 12:34:56").waitFor();
+  await preview.getByText("Preview", { exact: true }).click();
+  await tiles.last().click();
+  await preview.getByText("Excerpt 3").waitFor();
+  await tiles.first().click({ modifiers: ["Control"] });
+  await preview.getByText("Select just one document to preview it.").waitFor();
+  await key("Alt+p");
+  assert.ok(await preview.isHidden());
+  await key("Escape");
+  await page.evaluate(() => {
+    window.previewSetting.value = "auto";
+    window.previewSetting.dispatchEvent(new Event("change"));
+  });
+  assert.ok(await preview.isHidden());
+  const grid = page.locator(".de-grid");
+  const bounds = await grid.boundingBox();
+  await tiles.last().click({ button: "right" });
+  assert.equal(await selected.getAttribute("aria-label"), "<b>plain</b>");
+  assert.deepEqual(await grid.boundingBox(), bounds);
+  await page.evaluate(() => {
+    window.mock.openDocTreeMenu = async ({ items }) => {
+      window.nativeId = items[0].id;
+      return true;
+    };
+  });
+  await tiles.first().click();
+  assert.ok(await preview.isHidden());
+  await tiles.first().click({ button: "right" });
+  await page.waitForTimeout(350);
+  assert.equal(await page.evaluate(() => window.nativeId), "2");
+  assert.ok(await preview.isHidden());
+  assert.deepEqual(await grid.boundingBox(), bounds);
+  await key("F5");
+  await page.waitForTimeout(300);
+  assert.ok(await preview.isHidden());
+  await tiles.first().click();
+  await preview.getByText("Excerpt 2").waitFor();
+  const togglePreview = page.locator(".de-preview-toggle");
+  await togglePreview.click();
+  assert.ok(await preview.isHidden());
+  assert.equal(await togglePreview.getAttribute("aria-pressed"), "false");
+  assert.equal(
+    await page.evaluate(() => {
+      window.settingsPanel.querySelectorAll("nav button")[2].click();
+      window.previewSetting = window.settingsPanel.querySelector("select");
+      return window.previewSetting.value;
+    }),
+    "auto",
+  );
+  await tiles.first().click();
+  await preview.getByText("Excerpt 2").waitFor();
+  await preview.locator("header button").last().click();
+  assert.ok(await preview.isHidden());
+  await tiles.first().click();
+  await preview.getByText("Excerpt 2").waitFor();
+  await key("Alt+p");
+  assert.ok(await preview.isHidden());
+  assert.equal(await page.evaluate(() => window.plugin.prefs.preview), "auto");
+  await tiles.first().click();
+  await preview.getByText("Excerpt 2").waitFor();
+  assert.equal(await page.evaluate(() => window.saved.preview), "auto");
+  const split = await grid.boundingBox();
+  await tiles.last().click({ button: "right" });
+  await preview.getByText("Excerpt 3").waitFor();
+  assert.deepEqual(await grid.boundingBox(), split);
+  await key("Escape");
+  const dragOrigin = await tiles.first().boundingBox();
+  await page.mouse.move(dragOrigin.x + 25, dragOrigin.y + 25);
+  await page.mouse.down();
+  await page.mouse.move(dragOrigin.x + 50, dragOrigin.y + 25, { steps: 4 });
+  await page.waitForTimeout(350);
+  assert.ok(await preview.isHidden());
+  await key("Escape");
+  await page.mouse.up();
+  await tiles.first().dblclick();
+  await tiles.getByText("Leaf").waitFor();
+  await page.waitForTimeout(350);
+  assert.ok(await preview.isHidden());
+  await page.getByTitle("Up").click();
+  await tiles.getByText("Parent").waitFor();
+  await key("Escape");
+  assert.ok(await preview.isHidden());
+  await page.evaluate(() => {
+    window.previewSetting.value = "off";
+    window.previewSetting.dispatchEvent(new Event("change"));
+  });
+  await page.getByTitle("Recent visits").click();
+  await page.waitForFunction(() => window.menuItems?.[0]?.label === "Book");
+  await page.evaluate(() => window.menuItems.at(-1).click());
+  assert.equal(await page.evaluate(() => window.plugin.prefs.recent.length), 0);
+  await page
+    .locator(".de-grid")
+    .click({ button: "right", position: { x: 8, y: 8 } });
+  await page.evaluate(() =>
+    window.menuItems.find((i) => i.label.startsWith("Remember icon")).click(),
+  );
+  await page.getByTitle("+", { exact: true }).click();
+  assert.deepEqual(
+    await page.evaluate(() => [
+      window.plugin.prefs.size,
+      window.plugin.prefs.folders["1"].size,
+    ]),
+    [72, 80],
+  );
+  const mode = async (name) =>
+    page
+      .locator(".de-modes")
+      .getByTitle(name, { exact: true })
+      .click({ timeout: 15000 });
+  const drag = async (el, dx) => {
+    const at = await el.boundingBox();
+    await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(at.x + at.width / 2 + dx, at.y + at.height / 2, {
+      steps: 5,
+    });
+    await page.mouse.up();
+  };
+  await tiles.first().click();
+  await mode("Small icons");
+  assert.equal(await selected.count(), 1);
+  await mode("List");
+  assert.ok(
+    (await tiles.last().boundingBox()).y >
+      (await tiles.first().boundingBox()).y,
+  );
+  await mode("Details view");
+  const head = page.locator(".de-columns");
+  assert.equal(await head.locator("button").count(), 4);
+  await head.locator("button").nth(1).click();
+  assert.equal(await tiles.first().getAttribute("aria-label"), "<b>plain</b>");
+  assert.equal(await selected.getAttribute("aria-label"), "Parent");
+  await head.click({ button: "right" });
+  await page.evaluate(() =>
+    window.menuItems.find((i) => i.label === "Word count").click(),
+  );
+  await tiles.first().getByText("42").waitFor();
+  const column = head.locator("button").nth(1);
+  const old = (await column.boundingBox()).width;
+  await drag(head.locator(".de-divider").nth(1), 42);
+  assert.ok((await column.boundingBox()).width > old + 35);
+  await page.locator(".de-preview-toggle").click();
+  assert.equal(await page.evaluate(() => window.plugin.prefs.preview), "off");
+  const width = (await preview.boundingBox()).width;
+  await drag(page.locator(".de-splitter"), -90);
+  assert.ok((await preview.boundingBox()).width > width + 80);
+  await page.locator(".de-splitter").dblclick();
+  assert.equal((await preview.boundingBox()).width, width);
+  await page.locator(".de-preview-toggle").click();
+  await page.setViewportSize({ width: 530, height: 630 });
+  assert.equal(
+    await page
+      .locator(".de-nav")
+      .evaluate((n) => n.scrollWidth <= n.clientWidth),
+    true,
+  );
+  assert.ok(
+    await grid.evaluate((el) => {
+      el.scrollLeft = 145;
+      return el.scrollLeft > 0;
+    }),
+  );
+  const row1 = await tiles.first().boundingBox(),
+    row2 = await tiles.last().boundingBox(),
+    box = await grid.boundingBox();
+  const x = box.x + 110;
+  await key("Escape");
+  await page.mouse.move(x, row2.y + row2.height + 25);
+  await page.mouse.down();
+  await page.mouse.move(x + 35, row1.y + 12, { steps: 6 });
+  await page.mouse.up();
+  await count(2);
+  await key("Escape");
+  await page.mouse.move(x, row1.y + 14);
+  await page.mouse.down();
+  await page.mouse.move(x, row2.y + 2, { steps: 5 });
+  assert.equal(await tiles.last().getAttribute("data-drop"), "before");
+  await page.mouse.move(x, row2.y + row2.height - 3);
+  assert.equal(await tiles.last().getAttribute("data-drop"), "after");
+  await page.mouse.move(x, row2.y + row2.height / 2);
+  assert.equal(await tiles.last().getAttribute("data-drop"), "inside");
+  await key("Escape");
+  await page.mouse.up();
+  await grid.evaluate((el) => (el.scrollLeft = 0));
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await head.click({ button: "right" });
+  await page.evaluate(() => window.menuItems.at(-1).click());
+  await page.locator(".de-layout").click();
+  await page.waitForFunction(() =>
+    window.menuItems.some((i) => i.label === "Sort by"),
+  );
+  await page.evaluate(() => window.menuItems.at(-1).submenu[0].click());
+  await mode("Large icons");
+  await key("Escape");
+  await page.locator(".de-search").fill("pAre");
+  assert.equal(await tiles.count(), 1);
+  await tiles.first().click();
+  await key("Control+a");
+  await count(1);
+  await key("Shift+Enter");
+  assert.equal(await page.evaluate(() => window.standalone), "2");
+  await key("Control+f");
+  await key("Escape");
+  await count(1);
+  assert.equal(await tiles.count(), 2);
+  await key("Control+l");
+  await page.locator(".de-location").fill("/Book/Parent/Leaf");
+  await key("Enter");
+  await page.locator(".de-selected").filter({ hasText: "Leaf" }).waitFor();
+  await page.locator(".de-path").getByText("Book", { exact: true }).click();
+  await page.locator(".de-label").filter({ hasText: "Parent" }).waitFor();
   await tiles.first().click();
   await tiles.last().click({ modifiers: ["Control"] });
   await count(2);
@@ -229,7 +539,7 @@ test("navigation, multi-selection, marquee, drag cancellation, delete review, ic
   await page.locator(".de-selected").waitFor();
   await page.getByTitle("Forward").click();
   await page.getByText("Leaf", { exact: true }).waitFor();
-  await page.getByTitle("+").click();
+  await page.getByTitle("+", { exact: true }).click();
   await page.evaluate(() => {
     window.tab.destroy.call({ element: document.querySelector("main") });
   });
@@ -237,7 +547,52 @@ test("navigation, multi-selection, marquee, drag cancellation, delete review, ic
   await page.evaluate(() => window.launch());
   await page.getByText("Leaf", { exact: true }).waitFor();
   await page.getByTitle("Home").click();
-  await page.getByText("Book", { exact: true }).waitFor();
+  await page.locator(".de-grid").getByText("Book", { exact: true }).waitFor();
+  await tiles.first().dblclick();
+  await page.locator(".de-create button:last-child").click();
+  await page.waitForFunction(() =>
+    window.menuItems.some((x) => x.label === "New from template"),
+  );
+  await page.evaluate(() =>
+    window.menuItems
+      .find((x) => x.label === "New from template")
+      .submenu.at(-1)
+      .click(),
+  );
+  await page
+    .locator(".de-template nav")
+    .getByText("Work", { exact: true })
+    .click();
+  await page.locator(".de-template section button").dblclick();
+  assert.equal(
+    await page.locator(".de-template label input").inputValue(),
+    "Weekly",
+  );
+  await key("Enter");
+  await page.waitForFunction(
+    () => window.writes.at(-1)[1].docCreateTemplatePath === "Work/Weekly.md",
+  );
+  await page.waitForFunction(() => window.calls.at(-1).doc.id === "5");
+  await page.locator(".de-find button:last-child").click();
+  await page.locator(".de-options").getByText("All notebooks").click();
+  await page.locator(".de-options").getByText("Titles and content").click();
+  await key("Escape");
+  const search = page.locator(".de-search");
+  await search.fill("test");
+  await search.press("Enter");
+  await page.locator(".de-parent").first().waitFor();
+  assert.equal(await tiles.count(), 2);
+  await tiles.first().click();
+  await key("Delete");
+  assert.equal(await page.locator(".de-create button:disabled").count(), 2);
+  await search.fill("slow");
+  await search.press("Enter");
+  await page.waitForTimeout(80);
+  await search.press("Escape");
+  await page.waitForTimeout(550);
+  assert.equal(await page.locator(".de-parent").count(), 0);
+  await page.getByTitle("Home").click();
+  await page.locator(".de-grid").getByText("Book", { exact: true }).waitFor();
   await page.evaluate(() => {
     window.large = true;
     document.documentElement.style.setProperty(
@@ -262,6 +617,10 @@ test("navigation, multi-selection, marquee, drag cancellation, delete review, ic
   );
   await key("Control+a");
   await count(5000);
+  await mode("Details view");
+  assert.equal(await page.locator(".de-grid [data-col=name]").count(), 5000);
+  await count(5000);
+  assert.equal(await page.locator(".de-grid [data-col=words]").count(), 0);
   await key("Escape");
   await count(0);
 });

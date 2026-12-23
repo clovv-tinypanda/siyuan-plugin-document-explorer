@@ -1,11 +1,19 @@
 import { fetchSyncPost } from "siyuan";
 
 export interface Item {
+  folder?: string;
+  partialMetadata?: boolean;
+  hits?: string[];
+  keyword?: string;
   id: string;
   name: string;
   icon: string;
   path: string;
   subFileCount: number;
+  ctime?: number;
+  mtime?: number;
+  size?: number;
+  hSize?: string;
   closed?: boolean;
   encrypted?: boolean;
   unlocked?: boolean;
@@ -57,14 +65,18 @@ export function iconFor(item: Item, book: boolean) {
         span.textContent = String.fromCodePoint(...codes);
         return;
       }
-      if (/\p{Extended_Pictographic}/u.test(value) && !value.includes(".")) {
+      if (
+        !value.includes("/") &&
+        /\p{Extended_Pictographic}/u.test(value) &&
+        !value.includes(".")
+      ) {
         span.textContent = value;
         return;
       }
       let src = "";
-      if (value.startsWith("/api/icon/getDynamicIcon?")) {
+      if (/^\/?api\/icon\/getDynamicIcon\?/.test(value)) {
         const params = new URLSearchParams(
-          value.split("?")[1].replaceAll("&amp;", "&"),
+          value.slice(value.indexOf("?") + 1).replaceAll("&amp;", "&"),
         );
         if (params.get("type") === "8") params.set("id", item.id);
         src = "/api/icon/getDynamicIcon?" + params;
@@ -78,6 +90,7 @@ export function iconFor(item: Item, book: boolean) {
       const img = document.createElement("img");
       img.alt = "";
       img.loading = "lazy";
+      if (src.startsWith("/api/")) img.dataset.dynamic = src;
       img.onerror = next;
       img.src = src;
       span.replaceChildren(img);

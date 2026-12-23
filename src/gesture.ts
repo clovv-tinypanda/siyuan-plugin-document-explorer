@@ -26,7 +26,7 @@ export function gesture(
   const ids = new Set(moving.map((x) => x.id));
   const base = e.ctrlKey || e.metaKey ? selection : new Set<string>();
   const bounds = grid.getBoundingClientRect();
-  const x = e.clientX - bounds.left,
+  const x = e.clientX - bounds.left + grid.scrollLeft,
     y = e.clientY - bounds.top + grid.scrollTop;
   const overlay = document.createElement("div");
   overlay.className = source ? "de-drag" : "de-box";
@@ -64,7 +64,9 @@ export function gesture(
         const item = items[Number(element.dataset.index)];
         if (item && !ids.has(item.id)) {
           const rect = element.getBoundingClientRect(),
-            ratio = (px - rect.left) / rect.width;
+            ratio = ["list", "table"].includes(root.dataset.layout ?? "")
+              ? (py - rect.top) / rect.height
+              : (px - rect.left) / rect.width;
           target = {
             element,
             item,
@@ -79,7 +81,9 @@ export function gesture(
         if (target) element.dataset.drop = target.mode;
       }
     } else {
-      const a = Math.max(0, Math.min(grid.clientWidth, px - bounds.left)),
+      const a =
+          Math.max(0, Math.min(grid.clientWidth, px - bounds.left)) +
+          grid.scrollLeft,
         b =
           Math.max(0, Math.min(grid.clientHeight, py - bounds.top)) +
           grid.scrollTop;

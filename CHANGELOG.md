@@ -1,5 +1,35 @@
 # Document Explorer
 
+## 1.4.0
+
+新增按目录、笔记本或全部笔记本搜索标题和正文，支持命中高亮、路径定位与返回。支持从模板新建文档、最近模板和创建后自动打开。设置按通用、视图、预览、搜索与新建分类。
+
+Added scoped title and content search, highlighted matches and navigation between results and folders. Create documents from templates with recent picks and optional automatic opening. Settings are grouped into General, View, Preview, and Search and creation.
+
+## 1.3.0
+
+新增小图标、列表和可自定义列的详细信息视图，扩展排序与目录视图记忆。支持拖动预览分隔线，支持从文档页签、标题按钮和块引用定位文档。
+
+Added small icons, list and configurable details views, additional sorting options, per-folder layouts, a resizable preview and location actions for document tabs, titles and block references.
+
+## 1.2.1
+
+右键选中文档时不再弹出自动预览，已展开的预览面板保持原位。单击后等待约 250 毫秒再展开自动预览，双击或拖拽会取消等待。
+
+Right-clicking a document keeps the preview pane in its current position or leaves it closed. Automatic previews wait 250 ms before opening so a double-click or drag can cancel them.
+
+## 1.2.0
+
+新增只读预览、文档详情、最近访问和目录专属视图。单篇文档支持思源原生右键菜单，可从正文或文档树定位到资源管理器。
+
+Added read-only previews, details, recent visits and per-folder views. Single documents now support the native SiYuan menu. Locate a document from its editor or the document tree.
+
+## 1.1.0
+
+更新了导航栏图标和首页布局，支持编辑地址、复制路径、筛选当前目录、固定快速访问和选择正文打开方式。修复了部分思源动态图标回退为默认图标的问题。
+
+Updated the toolbar and Home layout. Added editable paths, path copying, current-directory filtering, Quick Access pins and document opening preferences. Fixed fallback icons for SiYuan dynamic icons.
+
 ## 1.0.1
 
 更新了中英文插件简介和 README 开头，更直观地介绍类似 Windows 文件资源管理器的大图标浏览与文档管理方式。插件功能和设置保持不变。
