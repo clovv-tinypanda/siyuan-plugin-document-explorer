@@ -6,7 +6,7 @@ Document Explorer displays your existing notebook structure and custom icons in 
 
 [简体中文](README.zh-CN.md)
 
-![Selecting documents in the explorer](preview.png)
+![Large document icons and the document preview pane](preview.png)
 
 ## Install
 

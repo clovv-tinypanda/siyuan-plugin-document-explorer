@@ -1,5 +1,11 @@
 # Document Explorer
 
+## 1.4.3
+
+更新集市和中英文 README 的宣传图，展示大图标视图与「旅行手记」正文预览。插件功能不变。
+
+Updated the marketplace and README screenshot to show the large icon view and Travel Journal preview. No functional changes.
+
 ## 1.4.2
 
 修复启用自动启动后，打开独立文档窗口会额外启动资源管理器的问题。独立窗口仍支持手动打开资源管理器。

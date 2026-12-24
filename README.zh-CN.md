@@ -6,7 +6,7 @@ Document Explorer 在独立页签中展示你已有的笔记本结构和自定�
 
 [English](README.md) · [项目主页](https://github.com/clovv-tinypanda/siyuan-plugin-document-explorer)
 
-![文档网格、悬停提示和多选](preview.png)
+![大图标文档视图与右侧正文预览](preview.png)
 
 ## 安装与启动
 
