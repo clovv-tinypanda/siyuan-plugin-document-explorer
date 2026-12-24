@@ -2,7 +2,7 @@ import { Locate } from "./locate";
 import { Scope, scopes } from "./search";
 import { Layout, modes, fields, defaults, normalize } from "./layout";
 import { desktop } from "./opener";
-import { Plugin, Setting, openTab, showMessage } from "siyuan";
+import { getFrontend, Plugin, Setting, openTab, showMessage } from "siyuan";
 import { Explorer } from "./view";
 
 const type = "explorer";
@@ -164,7 +164,14 @@ export default class DocumentExplorer extends Plugin {
   async onLayoutReady() {
     await this.ready;
     if (!this.stopped) this.locations.sync();
-    if (!this.stopped && this.prefs.auto && !this.getOpenedTab()[type]?.length)
+    // SiYuan runs layout hooks in each standalone document window too.
+    if (
+      !this.stopped &&
+      this.prefs.auto &&
+      getFrontend() !== "desktop-window" &&
+      !this.views.size &&
+      !this.getOpenedTab()[type]?.length
+    )
       this.launch();
   }
 

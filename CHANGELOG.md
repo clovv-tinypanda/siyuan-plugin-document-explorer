@@ -1,5 +1,11 @@
 # Document Explorer
 
+## 1.4.2
+
+修复启用自动启动后，打开独立文档窗口会额外启动资源管理器的问题。独立窗口仍支持手动打开资源管理器。
+
+Prevent automatic startup from opening an extra Explorer tab in standalone document windows. Manual opening remains available.
+
 ## 1.4.1
 
 首页快速访问支持单击文档。有子文档时进入目录，没有子文档时按设置在新页签或独立窗口打开正文。

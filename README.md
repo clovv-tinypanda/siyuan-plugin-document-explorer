@@ -18,7 +18,7 @@ Once listed, search the SiYuan marketplace for **Document Explorer**. For manual
 
 Click the four-square toolbar icon or run **Open Document Explorer**. Home lists open notebooks. Double-click a parent to enter it or a leaf to open it. Hover over a parent and click ↗ to open its text. Use breadcrumbs and history to navigate. Ctrl + wheel or the bottom slider changes the icon size.
 
-The last location is restored. Settings control icon size, status bar and auto-open. Auto-open defaults to off. SiYuan may independently restore an open tab.
+The last location is restored. Settings control icon size, status bar and auto-open. Auto-open defaults to off and applies only to the main window. SiYuan may independently restore an open tab.
 
 ## Views and sorting
 

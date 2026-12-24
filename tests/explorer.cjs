@@ -3,15 +3,11 @@ const assert = require("node:assert/strict");
 const { chromium } = require("playwright");
 const fs = require("node:fs");
 
-test("navigation, multi-selection, marquee, drag cancellation, delete review, icons and restore", async (t) => {
-  const browser = await chromium.launch({ channel: "chrome" });
-  t.after(() => browser.close());
-  const page = await browser.newPage();
-  page.setDefaultTimeout(2500);
+async function setup(page, frontend = "desktop") {
   await page.setContent('<main style="height:500px"></main>');
   await page.addStyleTag({ path: "dist/index.css" });
   await page.evaluate(
-    ({ lang, script }) => {
+    ({ lang, script, frontend }) => {
       window.siyuan = { storage: { "local-images": { file: "1f4c4" } } };
       window.saved = { auto: true, pins: [] };
       document.addEventListener("click", () => {
@@ -65,7 +61,7 @@ test("navigation, multi-selection, marquee, drag cancellation, delete review, ic
               window.settingsPanel.querySelector("select");
           }
         },
-        getFrontend: () => "desktop",
+        getFrontend: () => frontend,
         openWindow(opts) {
           window.standalone = opts.doc.id;
         },
@@ -191,10 +187,19 @@ test("navigation, multi-selection, marquee, drag cancellation, delete review, ic
       return window.plugin.onLayoutReady();
     },
     {
+      frontend,
       lang: require("../dist/i18n/en.json"),
       script: fs.readFileSync("dist/index.js", "utf8"),
     },
   );
+}
+
+test("navigation, multi-selection, marquee, drag cancellation, delete review, icons and restore", async (t) => {
+  const browser = await chromium.launch({ channel: "chrome" });
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  page.setDefaultTimeout(2500);
+  await setup(page);
   const tiles = page.locator(".de-grid .de-tile");
   const pin = page.locator(".de-pins .de-tile");
   const star = page.getByTitle("Quick access", { exact: true });
@@ -649,4 +654,32 @@ test("navigation, multi-selection, marquee, drag cancellation, delete review, ic
   assert.equal(await page.locator(".de-grid [data-col=words]").count(), 0);
   await key("Escape");
   await count(0);
+});
+
+test("opening successive standalone documents does not auto-launch Explorer in their windows", async (t) => {
+  const browser = await chromium.launch({ channel: "chrome" });
+  t.after(() => browser.close());
+  const main = await browser.newPage();
+  main.setDefaultTimeout(3000);
+  await setup(main);
+  const tiles = main.locator(".de-grid .de-tile");
+  await tiles.first().dblclick();
+  await main.evaluate(() => (window.plugin.prefs.mode = "window"));
+  for (const id of ["3", "2"]) {
+    if (id === "3") await tiles.last().dblclick();
+    else {
+      await tiles.first().hover();
+      await tiles.first().locator("button").click();
+    }
+    assert.equal(await main.evaluate(() => window.standalone), id);
+    const child = await browser.newPage();
+    await setup(child, "desktop-window");
+    assert.equal(await child.locator(".de-root").count(), 0);
+    assert.equal(await main.locator(".de-root").count(), 1);
+    assert.equal(await tiles.count(), 2);
+    assert.equal(await main.evaluate(() => window.plugin.prefs.auto), true);
+    await child.evaluate(() => window.launch());
+    await child.locator(".de-grid .de-tile").first().waitFor({ timeout: 3000 });
+    await child.close();
+  }
 });
