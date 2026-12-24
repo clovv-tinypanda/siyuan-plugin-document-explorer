@@ -1,7 +1,7 @@
 {
   "name": "siyuan-plugin-document-explorer",
   "author": "clovv-tinypanda",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "url": "https://github.com/clovv-tinypanda/siyuan-plugin-document-explorer",
   "minAppVersion": "3.9.0",
   "backends": [

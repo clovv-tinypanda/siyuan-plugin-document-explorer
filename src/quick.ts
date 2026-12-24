@@ -10,7 +10,7 @@ export class Quick {
   private t: DocumentExplorer["i18n"];
   constructor(
     private plugin: DocumentExplorer,
-    private visit: (pin: Pin) => void,
+    private visit: (pin: Pin, fromHome?: boolean) => void,
     private update: () => void,
   ) {
     this.t = plugin.i18n;
@@ -174,9 +174,11 @@ export class Quick {
       label.textContent = name;
       tile.append(item ? iconFor(item, pin.book) : glyph("star"), label);
       const open = () =>
-        item ? this.visit(pin) : showMessage(this.t.unavailable);
-      tile.ondblclick = open;
-      tile.onclick = () => {
+        item ? this.visit(pin, true) : showMessage(this.t.unavailable);
+      if (pin.book) tile.ondblclick = open;
+      tile.onclick = (event) => {
+        // The second click of a double-click must not open another tab.
+        if (!pin.book && event.detail < 2) open();
         grid.querySelector(".de-marked")?.classList.remove("de-marked");
         tile.classList.add("de-marked");
       };

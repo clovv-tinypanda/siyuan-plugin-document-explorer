@@ -35,7 +35,7 @@ The last location is restored. Settings control icon size, status bar and auto-o
 - Content and wider searches use the SiYuan index and group hits by document. Click a result path to locate the document before moving, deleting or renaming it. Back returns to results. Escape in the search field clears the query.
 - Inside a notebook, use + for a blank document or the adjacent arrow or background context menu for New from template. Browse SiYuan Markdown templates by folder or name. Verify the destination and use trusted templates only.
 - In Settings → Search and creation, remember scope and mode, turn off automatic opening after template creation or clear the five recent template paths. The plugin does not persist queries.
-- Right-click a document or notebook to pin it to Quick Access. Drag shortcuts on Home to reorder them. Unpinning keeps the original document.
+- Right-click a document or notebook to pin it to Quick Access. Click a pinned document on Home to browse its children or open the document directly if it has none. Drag shortcuts to reorder them. Unpinning keeps the original document.
 - Choose a new tab or a separate window in settings. The web client uses tabs. The Explorer tab stays open.
 
 ## Preview and locate

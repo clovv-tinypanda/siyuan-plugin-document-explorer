@@ -1,5 +1,11 @@
 # Document Explorer
 
+## 1.4.1
+
+首页快速访问支持单击文档。有子文档时进入目录，没有子文档时按设置在新页签或独立窗口打开正文。
+
+Click a pinned document on Home to browse its children. Documents without children open directly in the configured tab or window.
+
 ## 1.4.0
 
 新增按目录、笔记本或全部笔记本搜索标题和正文，支持命中高亮、路径定位与返回。支持从模板新建文档、最近模板和创建后自动打开。设置按通用、视图、预览、搜索与新建分类。

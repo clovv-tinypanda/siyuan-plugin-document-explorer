@@ -155,7 +155,9 @@ test("navigation, multi-selection, marquee, drag cancellation, delete review, ic
                 ],
               }
             : route.includes("getBlockInfo")
-              ? { rootTitle: "Parent", box: "1", path: "/2.sy" }
+              ? body.id === "3"
+                ? { rootTitle: "Pinned leaf", box: "1", path: "/3.sy" }
+                : { rootTitle: "Parent", box: "1", path: "/2.sy" }
               : {
                   files:
                     body.path === "/"
@@ -175,7 +177,9 @@ test("navigation, multi-selection, marquee, drag cancellation, delete review, ic
                             icon: "https://example.com/test.png",
                           },
                         ]
-                      : [{ name: "Leaf.sy", id: "4" }],
+                      : body.path === "/3.sy"
+                        ? []
+                        : [{ name: "Leaf.sy", id: "4" }],
                 };
           return { code: 0, data };
         },
@@ -544,11 +548,33 @@ test("navigation, multi-selection, marquee, drag cancellation, delete review, ic
     window.tab.destroy.call({ element: document.querySelector("main") });
   });
   assert.equal(await page.evaluate(() => window.saved.size), 80);
-  await page.evaluate(() => window.launch());
+  await page.evaluate(() => {
+    window.plugin.prefs.foldQuick = false;
+    window.plugin.prefs.pins = [
+      { id: "3", book: false },
+      { id: "2", book: false },
+    ];
+    window.launch();
+  });
   await page.getByText("Leaf", { exact: true }).waitFor();
   await page.getByTitle("Home").click();
   await page.locator(".de-grid").getByText("Book", { exact: true }).waitFor();
-  await tiles.first().dblclick();
+  const shortcut = pin.filter({ hasText: "Pinned leaf" });
+  await shortcut.click();
+  await page.waitForFunction(() => window.calls.at(-1)?.doc.id === "3");
+  assert.equal(
+    await page.evaluate(() => window.calls.at(-1).removeCurrentTab),
+    false,
+  );
+  await page.locator(".de-grid").getByText("Book", { exact: true }).waitFor();
+  await page.evaluate(() => (window.plugin.prefs.mode = "window"));
+  await shortcut.press("Enter");
+  await page.waitForFunction(() => window.standalone === "3");
+  await page.evaluate(() => (window.plugin.prefs.mode = "tab"));
+  await pin.filter({ hasText: "Parent" }).click();
+  await tiles.getByText("Leaf").waitFor();
+  await page.getByTitle("Up").click();
+  await tiles.getByText("Parent").waitFor();
   await page.locator(".de-create button:last-child").click();
   await page.waitForFunction(() =>
     window.menuItems.some((x) => x.label === "New from template"),

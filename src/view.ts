@@ -88,7 +88,7 @@ export class Explorer {
     );
     this.quick = new Quick(
       plugin,
-      (pin) => this.visit(pin),
+      (pin, fromHome) => this.visit(pin, fromHome),
       () => this.refreshPins(),
     );
   }
@@ -1149,14 +1149,19 @@ export class Explorer {
   private get query() {
     return this.search.value.trim().toLowerCase();
   }
-  private async visit(pin: { id: string; book: boolean }) {
+  private async visit(pin: { id: string; book: boolean }, fromHome = false) {
     const token = this.sequence;
     try {
       const resolve = this.resolve.bind(this);
       const dest = pin.book
         ? place(await resolve(pin.id, ""))
         : await byId(resolve, pin.id);
-      if (this.active && token === this.sequence) await this.locate(dest);
+      if (!this.active || token !== this.sequence) return;
+      if (fromHome && dest.selected) {
+        await openDocument(this.plugin, dest.selected);
+        return;
+      }
+      await this.locate(dest);
     } catch {
       showMessage(this.t.unavailable);
     }
