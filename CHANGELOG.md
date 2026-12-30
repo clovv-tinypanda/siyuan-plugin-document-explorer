@@ -1,5 +1,11 @@
 # Document Explorer
 
+## 2.0.0
+
+新增手机全屏浏览与平板双栏预览，支持触控导航、搜索定位、快速访问、最近文档和可选的悬浮返回按钮。移动端独立设置默认优先阅读，可按需开启新建和长按管理操作。
+
+Added full-screen mobile browsing and split tablet preview, touch navigation, search and location, pins, recent documents and an optional floating return button. Mobile settings prioritize reading with opt-in creation and management.
+
 ## 1.5.0
 
 新增地址栏下拉导航、分组视图、首页最近文档、快捷方式自定义、悬停信息、复选框、批量重命名与撤销、批量设置图标。优化目录缓存、状态栏和空目录操作，设置分为六类。 新增批量操作及目录导航快捷键，在「设置 → 操作与管理」提供速查表。修复使用复选框选择文档后快捷键失效的问题。

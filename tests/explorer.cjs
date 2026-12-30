@@ -17,7 +17,38 @@ async function setup(page, frontend = "desktop") {
       window.messages = [];
       window.writes = [];
       window.Lute = { NewNodeID: () => "5" };
+      if (frontend === "browser-mobile") {
+        document.body.innerHTML = ["sidebar", "sidebarRight"]
+          .map(
+            (id, i) =>
+              `<div id="${id}"><div class="toolbar"><div class="toolbar__scroll"></div><svg class="toolbar__icon"><use href="#icon${i ? "Left" : "Right"}"></use></svg></div></div>`,
+          )
+          .join("");
+        document
+          .querySelectorAll(".toolbar__icon")
+          .forEach(
+            (n) => (n.onclick = () => n.setAttribute("data-closed", "true")),
+          );
+      }
       window.mock = {
+        Dialog: class {
+          element = document.createElement("div");
+          constructor(opts) {
+            this.opts = opts;
+            this.element.style.height = "100dvh";
+            this.element.innerHTML = opts.content;
+            window.mobileDialog = this;
+            document.body.append(this.element);
+          }
+          destroy() {
+            if (!this.opts.beforeClose()) return;
+            this.element.remove();
+            this.opts.destroyCallback();
+          }
+        },
+        openMobileFileById(_, id) {
+          window.calls.push(id);
+        },
         Menu: class {
           items = [];
           addSeparator() {}
@@ -810,4 +841,110 @@ test("1.5 navigation, grouping, hover, selection, history and shortcut overrides
   await pin.getByText("Custom").waitFor();
   assert.equal(await tile.first().getAttribute("aria-label"), "Book");
   assert.deepEqual(errors, []);
+});
+
+test("mobile reading, search restoration, tablet, selection and back handling", async (t) => {
+  const browser = await chromium.launch({ channel: "chrome" });
+  t.after(() => browser.close());
+  const page = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+  });
+  page.setDefaultTimeout(3500);
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await setup(page, "mobile");
+  const tap = (label) =>
+    page
+      .locator('[aria-label="' + label + '"]')
+      .first()
+      .tap();
+  const back = () => page.evaluate(() => window.mobileDialog.destroy());
+  const tile = (id) =>
+    page.locator('.dem-list [data-doc="' + id + '"] .dem-item').first();
+  assert.equal(await page.locator(".dem").count(), 0);
+  assert.equal(await page.evaluate(() => !!window.tab), false);
+  await page.evaluate(() => window.launch());
+  await tap("Quick access");
+  await page.locator(".dem-sheet").waitFor();
+  await back();
+  await tap("Explorer settings");
+  await tap("Floating return button");
+  await tap("Show management actions");
+  await tap("Cancel");
+  await tap("Book");
+  await tile("2").tap();
+  await tile("4").waitFor();
+  await back();
+  await tile("2").waitFor();
+  await page.locator(".dem-arrow").tap();
+  assert.deepEqual(await page.evaluate(() => window.calls), ["2"]);
+  await page.locator(".dem-return").tap();
+  await tap("Search");
+  await page.locator(".dem input").fill("test");
+  await page.locator(".dem-hits mark").first().waitFor();
+  assert.equal(await page.locator(".dem-hits .dem-item").count(), 2);
+  await tile("3").tap();
+  await page.locator(".dem-return").tap();
+  await page.locator(".dem-focus").waitFor();
+  assert.equal(await page.locator(".dem input").inputValue(), "test");
+  await tap("Back");
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.waitForTimeout(120);
+  await tile("3").tap();
+  await page.locator(".dem > .de-preview article h3").waitFor();
+  assert.equal(await page.locator(".de-preview article img").count(), 0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator(".dem-preview .de-preview").waitFor();
+  await back();
+  await tile("2").dispatchEvent("contextmenu");
+  await tap("Select");
+  await tile("3").tap();
+  await tap("More");
+  await tap("Delete document");
+  assert.match(await page.locator(".dem-sheet p").innerText(), /descendants/);
+  assert.equal(await page.evaluate(() => window.writes.length), 0);
+  await back();
+  await back();
+  await tile("3").dispatchEvent("contextmenu");
+  await tap("Pin to quick access");
+  await page.locator(".dem nav [aria-label=Home]").tap();
+  await page.locator('.dem-pins [data-doc="3"] .dem-item').tap();
+  await page.locator(".dem-return").waitFor();
+  assert.deepEqual(await page.evaluate(() => window.calls), ["2", "3", "3"]);
+  await page.evaluate(() => window.plugin.onunload());
+  assert.equal(await page.locator(".dem-return").count(), 0);
+  assert.deepEqual(errors, []);
+});
+
+test("both mobile sidebars launch Explorer and clean up after toolbar changes", async (t) => {
+  const browser = await chromium.launch({ channel: "chrome" });
+  t.after(() => browser.close());
+  const page = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+  });
+  page.setDefaultTimeout(2500);
+  await setup(page, "browser-mobile");
+  for (const side of ["#sidebar", "#sidebarRight"]) {
+    const sidebar = page.locator(side);
+    await sidebar.locator(".dem-sidebar").tap();
+    assert.equal(
+      await sidebar.locator("svg").getAttribute("data-closed"),
+      "true",
+    );
+    assert.equal(await page.locator(".dem").count(), 1);
+    await page.evaluate(() => window.mobileDialog.destroy());
+    await sidebar
+      .locator(".toolbar")
+      .evaluate(
+        (n) => (n.outerHTML = n.outerHTML.replace(/<button.*?<\/button>/, "")),
+      );
+    await sidebar.locator(".dem-sidebar").waitFor();
+    await sidebar.locator(".dem-sidebar").evaluate((n) => n.remove());
+    await sidebar.locator(".dem-sidebar").waitFor();
+  }
+  assert.equal(await page.locator(".dem-sidebar").count(), 2);
+  await page.evaluate(() => window.plugin.onunload());
+  assert.equal(await page.locator(".dem-sidebar").count(), 0);
 });

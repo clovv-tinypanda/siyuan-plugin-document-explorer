@@ -1,5 +1,11 @@
 // Original line icons with consistent 24-unit view boxes.
 const drawings = {
+  more:"M4 12h1m6 0h1m6 0h1",
+  select:"M4 4h16v16H4zM7 12l3 3 7-7",
+  copy:"M8 8h12v13H8zM16 5V3H4v13h1",
+  edit:"M4 16 17 3l4 4L8 20l-5 1zM14 6l4 4",
+  trash:"M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7",
+  link:"M9 15l6-6M10 7l2-2a5 5 0 0 1 7 7l-2 2M14 17l-2 2a5 5 0 0 1-7-7l2-2",
   large: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
   small:
     "M3 4h3v3H3zM10 4h3v3h-3zM17 4h3v3h-3zM3 11h3v3H3zM10 11h3v3h-3zM17 11h3v3h-3zM3 18h3v3H3zM10 18h3v3h-3zM17 18h3v3h-3z",

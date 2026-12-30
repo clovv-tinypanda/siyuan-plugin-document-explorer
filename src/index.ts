@@ -6,6 +6,7 @@ import { desktop } from "./opener";
 import { getFrontend, Plugin, Setting, openTab, showMessage } from "siyuan";
 import { Explorer } from "./view";
 
+import { Mobile } from "./mobile";
 const type = "explorer";
 const file = "explorer.json";
 const icon = "iconDocExplorer";
@@ -60,7 +61,9 @@ export default class DocumentExplorer extends Plugin {
   private stopped = false;
   private pending = false;
 
+  private mobile?: Mobile;
   onload() {
+    const mobile = ["mobile", "browser-mobile"].includes(getFrontend());
     const owner = this;
     this.ready = this.loadData(file)
       .then((data) => {
@@ -144,15 +147,34 @@ export default class DocumentExplorer extends Plugin {
           );
           if (this.prefs.mode !== "window") this.prefs.mode = "tab";
         }
-        this.settings();
+        if (!mobile) this.settings();
       })
       .catch(() => {
-        this.settings();
+        if (!mobile) this.settings();
         showMessage(this.i18n.error);
       });
     this.addIcons(
       '<symbol id="iconDocExplorer" viewBox="0 0 32 32"><path d="M2 2h12v12H2zM18 2h12v12H18zM2 18h12v12H2zM18 18h12v12H18z"/></symbol>',
     );
+    if (mobile) {
+      this.mobile = new Mobile(this);
+      const callback = async () => {
+        await this.ready;
+        if (!this.stopped) this.mobile?.show();
+      };
+      this.addTopBar({
+        icon,
+        title: this.i18n.explorer,
+        position: "left",
+        callback,
+      });
+      this.addCommand({ langKey: "explorer", hotkey: "", callback });
+      this.openSetting = async () => {
+        await callback();
+        this.mobile?.settings();
+      };
+      return;
+    }
     this.addTab({
       type,
       init() {
@@ -195,7 +217,9 @@ export default class DocumentExplorer extends Plugin {
 
   async onLayoutReady() {
     await this.ready;
-    if (!this.stopped) this.locations.sync();
+    if (this.stopped) return;
+    if (this.mobile) return this.mobile.start();
+    this.locations.sync();
     // SiYuan runs layout hooks in each standalone document window too.
     if (
       !this.stopped &&
@@ -569,6 +593,11 @@ export default class DocumentExplorer extends Plugin {
   }
   onunload() {
     this.stopped = true;
+    if (this.mobile) {
+      this.mobile.dispose();
+      if (this.timer) this.save(true);
+      return;
+    }
     this.locations.listen(false);
     this.eventBus.off("click-editortitleicon", this.titleMenu);
     this.eventBus.off("open-menu-doctree", this.treeMenu);

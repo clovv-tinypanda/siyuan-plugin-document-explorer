@@ -201,3 +201,24 @@ export function address(
   };
   return { input, panel, close };
 }
+
+export async function resolveTrail(
+  book: string,
+  doc: string,
+  active = () => true,
+) {
+  const chain: Crumb[] = [];
+  let id = doc;
+  while (id) {
+    if (!active) throw Error("Closed");
+    const info = await read("block/getBlockInfo", { id });
+    if (!info?.path || chain.some((c) => c.id === id))
+      throw Error("Missing document");
+    book = info.box;
+    chain.unshift({ id, path: info.path, name: info.rootTitle });
+    id = info.path.split("/").at(-2);
+  }
+  const n = (await notebooks()).find((n) => n.id === book);
+  if (!n || (n.encrypted && !n.unlocked)) throw Error("Unavailable notebook");
+  return [{ id: book, name: n.name, path: "/" }, ...chain];
+}

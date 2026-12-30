@@ -109,6 +109,7 @@ export class Preview {
   constructor(
     private plugin: DocumentExplorer,
     private close: () => void,
+    private openItem?: (item: Item) => void,
   ) {
     this.panel.className = "de-preview";
     this.panel.hidden = true;
@@ -165,7 +166,8 @@ export class Preview {
     const title = el("h2", item.name),
       content = el("article", t.loading);
     const open = el("button", t.open);
-    open.onclick = () => openDocument(this.plugin, item.id);
+    open.onclick = () =>
+      this.openItem ? this.openItem(item) : openDocument(this.plugin, item.id);
     body.append(title);
     if (item.keyword && !details) {
       highlight(title, item.keyword);

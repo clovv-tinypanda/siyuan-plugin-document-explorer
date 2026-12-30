@@ -4,7 +4,7 @@ import { groups, grouping } from "./groups";
 import { Recent } from "./recent";
 import { lookup, highlight, Search, Scope, scopes } from "./search";
 import { templates, picker, fromTemplate } from "./templates";
-import { segment } from "./address";
+import { segment, resolveTrail } from "./address";
 import { normalize, modes, sorts, ordered, Mode } from "./layout";
 import { Table, resize } from "./table";
 import { Preview } from "./preview";
@@ -1248,21 +1248,8 @@ export class Explorer {
     }
   }
 
-  private async resolve(book: string, doc: string) {
-    const chain: Crumb[] = [];
-    let id = doc;
-    while (id) {
-      if (!this.active) throw Error("Closed");
-      const info = await read("block/getBlockInfo", { id });
-      if (!info?.path || chain.some((c) => c.id === id))
-        throw Error("Missing document");
-      book = info.box;
-      chain.unshift({ id, path: info.path, name: info.rootTitle });
-      id = info.path.split("/").at(-2);
-    }
-    const n = (await notebooks()).find((n) => n.id === book);
-    if (!n || (n.encrypted && !n.unlocked)) throw Error("Unavailable notebook");
-    return [{ id: book, name: n.name, path: "/" }, ...chain];
+  private resolve(book: string, doc: string) {
+    return resolveTrail(book, doc, () => this.active);
   }
 
   private table: Table;

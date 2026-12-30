@@ -2,13 +2,24 @@
 
 Browse and manage your SiYuan document tree with large icons, just like in Windows File Explorer.
 
-Document Explorer displays your existing notebook structure and custom icons in a dedicated tab. Select multiple documents with clicks or by dragging a selection box, drag to reorder them, or move, copy, and delete them in batches. When you open a note, the explorer keeps your place.
+Document Explorer displays your existing notebook structure and custom icons in a dedicated desktop tab. Select multiple documents with clicks or by dragging a selection box, drag to reorder them, or move, copy, and delete them in batches. When you open a note, the explorer keeps your place.
 
 [简体中文](README.zh-CN.md)
 
 ![Large document icons and the document preview pane](preview.png)
 
-## Browsing and organizing in v1.5.0
+## Phones and tablets in v2.0.0
+
+Tap the blue four-square button at the top of either mobile sidebar, or choose **Open Document Explorer** from the SiYuan plugin menu. Automatic launch is off by default. You can start at Home or restore the last folder.
+
+- Tap a parent to browse children or its arrow to read the parent. Tap a leaf to open the native editor. Long press to preview, pin or copy a link. Pull down to refresh. Tap a breadcrumb arrow to switch folders.
+- Home shows shortcuts, notebooks and five recent documents. Long press a shortcut to rename it, change its icon, move it up or down, or unpin it.
+- Search titles or full text by scope. Tap a result path to locate the document. Reopening Explorer repeats the query and restores the position and highlight within the session. Enable the optional floating button to return from the editor.
+- Choose preview first on phones. Drag the handle to expand or dismiss the sheet. At 760 CSS pixels or wider, tap a leaf to preview on the right, then open the full document in SiYuan.
+- Creation and management controls are hidden by default. Enable them to create from templates and manage documents. Large folders load 120 items per batch. Select all covers loaded items. Moves and deletions include descendants, copies exclude them. Completed operations remain if a batch fails.
+- Mobile layout, launch and reading preferences stay on this device. Pins and recent history use plugin storage. Shortcuts for physical keyboards, drag operations and bulk rename remain desktop features.
+
+## Desktop browsing and organizing
 
 See Settings → Actions for the shortcut list. In the grid, including checkboxes, F2 renames one or multiple documents. Alt+I sets icons for multiple documents. Ctrl+Shift+C copies paths. Ctrl+Z asks to undo the last bulk rename in its original folder. Alt+Left/Right/Up navigates back, forward or up. F5 refreshes. On Mac, use ⌘ for Ctrl.
 
@@ -22,7 +33,7 @@ See Settings → Actions for the shortcut list. In the grid, including checkboxe
 
 ## Install
 
-Requires SiYuan 3.9.0 or later. Targets desktop clients and desktop browsers connected to Windows, macOS or Linux backends. Mobile and public publishing pages are excluded.
+Requires SiYuan 3.9.0 or later. Supports desktop and mobile interfaces. Android is the primary mobile target. Physical iOS devices have not been tested. Public publishing pages are excluded.
 
 Once listed, search the SiYuan marketplace for **Document Explorer**. For manual installation, download `package.zip` from [Releases](https://github.com/clovv-tinypanda/siyuan-plugin-document-explorer/releases). Quit SiYuan and extract directly into `data/plugins/siyuan-plugin-document-explorer/` in your workspace. Restart SiYuan and enable the plugin. Back up the workspace before upgrading. Replace the plugin files and keep the plugin storage to retain preferences.
 

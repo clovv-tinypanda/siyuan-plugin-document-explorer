@@ -26,6 +26,8 @@ export async function* lookup(
   local: Item[],
   alive: () => boolean,
   resumePages: number,
+  pageSize = 100,
+  batch = 5,
 ) {
   const books = (await notebooks()).filter(
     (b) =>
@@ -47,7 +49,7 @@ export async function* lookup(
     const res = await read("search/fullTextSearchBlock", {
       query: q,
       page,
-      pageSize: 100,
+      pageSize,
       method: 0,
       searchHPath: false,
       paths: books.map((b) => b.id + prefix),
@@ -110,7 +112,7 @@ export async function* lookup(
       }
     }
     const more = page < res.pageCount && !!res.blocks?.length;
-    if (!more || (page >= resumePages && page % 5 === 0))
+    if (!more || (page >= resumePages && page % batch === 0))
       yield { items: [...found.values()], more, page };
     if (!more) return;
   }
