@@ -1,17 +1,25 @@
+import { action, form, element } from "./tools";
 import type DocumentExplorer from "./index";
 import { Item, notebooks, read, iconFor } from "./data";
-import { Menu, showMessage } from "siyuan";
+import { Menu, showMessage, openEmoji } from "siyuan";
 import { glyph } from "./icons";
 
 type Pin = { id: string; book: boolean };
 export class Quick {
   private version = 0;
+  private aliasForm?: HTMLDialogElement;
+  dispose() {
+    this.invalidate();
+    this.aliasForm?.close();
+  }
   private data = new Map<string, Item>();
   private t: DocumentExplorer["i18n"];
   constructor(
     private plugin: DocumentExplorer,
     private visit: (pin: Pin, fromHome?: boolean) => void,
     private update: () => void,
+    private locate?: (id: string) => void,
+    private openDoc?: (id: string) => void,
   ) {
     this.t = plugin.i18n;
   }
@@ -135,16 +143,27 @@ export class Quick {
     for (const pin of pins) {
       const item = this.data.get(pin.id);
       const label = document.createElement("span");
-      label.textContent = item?.name ?? this.t.unavailable + " · " + pin.id;
+      label.textContent =
+        pin.alias || item?.name || this.t.unavailable + " · " + pin.id;
       menu.addItem({
         label: label.innerHTML,
         click: () => {
-          if (item) this.visit(pin);
+          if (item) this.visit(pin, true);
           else showMessage(this.t.unavailable);
         },
         action: "iconClose",
         actionLabel: this.t.unpin,
         bind: (el) => {
+          if (item) {
+            const label = el.querySelector(".b3-menu__label");
+            const icon = iconFor(
+              { ...item, icon: pin.customIcon || item.icon },
+              pin.book,
+            );
+            icon.style.setProperty("--de-size", "18px");
+            icon.style.marginRight = "7px";
+            label?.prepend(icon);
+          }
           const action = el.querySelector<HTMLElement>(".b3-menu__action");
           if (action)
             action.onclick = (e) => {
@@ -163,7 +182,8 @@ export class Quick {
     let from: Pin | undefined;
     for (const pin of pins) {
       const item = this.data.get(pin.id);
-      const name = item?.name ?? this.t.unavailable + " · " + pin.id;
+      const name =
+        pin.alias || item?.name || this.t.unavailable + " · " + pin.id;
       if (!name.toLowerCase().includes(query)) continue;
       const tile = document.createElement("div");
       tile.className = "de-tile de-pin";
@@ -172,7 +192,12 @@ export class Quick {
       const label = document.createElement("span");
       label.className = "de-label";
       label.textContent = name;
-      tile.append(item ? iconFor(item, pin.book) : glyph("star"), label);
+      tile.append(
+        item
+          ? iconFor({ ...item, icon: pin.customIcon || item.icon }, pin.book)
+          : glyph("star"),
+        label,
+      );
       const open = () =>
         item ? this.visit(pin, true) : showMessage(this.t.unavailable);
       if (pin.book) tile.ondblclick = open;
@@ -190,6 +215,93 @@ export class Quick {
         e.preventDefault();
         e.stopPropagation();
         const menu = new Menu("de-unpin");
+        const t = this.t;
+        const save = () => {
+          this.plugin.save(true);
+          this.update();
+        };
+        if (item) {
+          menu.addItem({
+            label: t.openShortcut,
+            click: () => {
+              open();
+            },
+          });
+          if (!pin.book) {
+            menu.addItem({
+              label: t.open,
+              click: () => {
+                this.openDoc?.(pin.id);
+              },
+            });
+            menu.addItem({
+              label: t.parentFolder,
+              click: () => {
+                this.locate?.(pin.id);
+              },
+            });
+          }
+          menu.addSeparator();
+          menu.addItem({
+            label: t.alias,
+            click: () => {
+              const d = (this.aliasForm = form(t.alias)),
+                input = element("input", "", "b3-text-field");
+              input.value = name;
+              input.maxLength = 128;
+              const apply = action(t.saveAlias, () => {
+                pin.alias = input.value.trim() || undefined;
+                d.close();
+                save();
+              });
+              input.onkeydown = (e) => {
+                if (!e.isComposing && e.key === "Enter") apply.click();
+              };
+              const foot = element("footer");
+              foot.append(
+                action(t.cancel, () => d.close()),
+                apply,
+              );
+              d.append(input, element("small", t.aliasHint), foot);
+              d.showModal();
+              input.select();
+            },
+          });
+          menu.addItem({
+            label: t.aliasIcon,
+            click: () => {
+              window.setTimeout(
+                () =>
+                  openEmoji({
+                    position: { x: e.clientX, y: e.clientY },
+                    targetID: pin.book ? undefined : pin.id,
+                    selectedCB: (icon) => {
+                      pin.customIcon = icon;
+                      save();
+                    },
+                  }),
+                0,
+              );
+            },
+          });
+          if (pin.alias)
+            menu.addItem({
+              label: t.restoreAlias,
+              click: () => {
+                delete pin.alias;
+                save();
+              },
+            });
+          if (pin.customIcon)
+            menu.addItem({
+              label: t.restoreAliasIcon,
+              click: () => {
+                delete pin.customIcon;
+                save();
+              },
+            });
+          menu.addSeparator();
+        }
         menu.addItem({ label: this.t.unpin, click: () => this.toggle(pin) });
         menu.open({ x: e.clientX, y: e.clientY });
       };

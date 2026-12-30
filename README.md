@@ -8,6 +8,18 @@ Document Explorer displays your existing notebook structure and custom icons in 
 
 ![Large document icons and the document preview pane](preview.png)
 
+## Browsing and organizing in v1.5.0
+
+See Settings → Actions for the shortcut list. In the grid, including checkboxes, F2 renames one or multiple documents. Alt+I sets icons for multiple documents. Ctrl+Shift+C copies paths. Ctrl+Z asks to undo the last bulk rename in its original folder. Alt+Left/Right/Up navigates back, forward or up. F5 refreshes. On Mac, use ⌘ for Ctrl.
+
+- Click breadcrumb arrows to browse children, with parent documents first. Filter lists longer than 15 entries. Documents without children open directly.
+- Group by date, type, name or size from View or the background menu. Chinese initials are approximate. Select All covers expanded items only. Disable grouping before reordering siblings. Moving into folders still works.
+- Customize pinned names and icons on Home without altering originals. Recent documents shows 10 entries, expandable to 100. Click a path to locate a document. IDs and visit times are stored locally by the plugin. By default only documents opened from Explorer are tracked. Optionally include editor load and switch events in this SiYuan window. Hiding the section keeps its history. Disabling recording clears both histories.
+- Enable hover or permanent checkboxes in View. Details has a select-all checkbox. The status bar sums known sizes. Disable the 800 ms hover card in Preview.
+- Select documents in one folder to copy paths, change or reset icons, or rename using prefixes, suffixes, literal or regex replacement, removal or sequential numbers in display order. Preview changes before confirming. Empty names and collisions block execution. Closing progress stops remaining operations. Completed writes remain.
+- In the original folder, right-click the background to undo the last bulk rename in this tab. Only successful changes are included. Undo expires on tab closure and stops if names conflict or have changed. Icon changes cannot be undone.
+- Actions controls optional double-click to go up and bulk icon confirmation.
+
 ## Install
 
 Requires SiYuan 3.9.0 or later. Targets desktop clients and desktop browsers connected to Windows, macOS or Linux backends. Mobile and public publishing pages are excluded.

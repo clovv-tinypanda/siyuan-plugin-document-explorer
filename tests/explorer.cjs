@@ -56,7 +56,7 @@ async function setup(page, frontend = "desktop") {
         Setting: class {
           addItem(option) {
             window.settingsPanel = option.createActionElement();
-            window.settingsPanel.querySelectorAll("nav button")[2].click();
+            window.settingsPanel.querySelectorAll("nav button")[3].click();
             window.previewSetting =
               window.settingsPanel.querySelector("select");
           }
@@ -279,7 +279,7 @@ test("navigation, multi-selection, marquee, drag cancellation, delete review, ic
   assert.equal(await togglePreview.getAttribute("aria-pressed"), "false");
   assert.equal(
     await page.evaluate(() => {
-      window.settingsPanel.querySelectorAll("nav button")[2].click();
+      window.settingsPanel.querySelectorAll("nav button")[3].click();
       window.previewSetting = window.settingsPanel.querySelector("select");
       return window.previewSetting.value;
     }),
@@ -562,7 +562,7 @@ test("navigation, multi-selection, marquee, drag cancellation, delete review, ic
     window.launch();
   });
   await page.getByText("Leaf", { exact: true }).waitFor();
-  await page.getByTitle("Home").click();
+  await page.getByTitle("Home", { exact: true }).click();
   await page.locator(".de-grid").getByText("Book", { exact: true }).waitFor();
   const shortcut = pin.filter({ hasText: "Pinned leaf" });
   await shortcut.click();
@@ -622,7 +622,7 @@ test("navigation, multi-selection, marquee, drag cancellation, delete review, ic
   await search.press("Escape");
   await page.waitForTimeout(550);
   assert.equal(await page.locator(".de-parent").count(), 0);
-  await page.getByTitle("Home").click();
+  await page.getByTitle("Home", { exact: true }).click();
   await page.locator(".de-grid").getByText("Book", { exact: true }).waitFor();
   await page.evaluate(() => {
     window.large = true;
@@ -682,4 +682,132 @@ test("opening successive standalone documents does not auto-launch Explorer in t
     await child.locator(".de-grid .de-tile").first().waitFor({ timeout: 3000 });
     await child.close();
   }
+});
+
+test("1.5 navigation, grouping, hover, selection, history and shortcut overrides", async (t) => {
+  const browser = await chromium.launch({ channel: "chrome" });
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  page.setDefaultTimeout(3200);
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await setup(page);
+  await page.evaluate(() => {
+    const settings = window.settingsPanel;
+    if (settings.querySelectorAll("nav button").length !== 6)
+      throw Error("Missing settings page");
+    settings.querySelectorAll("nav button")[2].click();
+    const select = settings.querySelector('[aria-label="Item checkboxes"]');
+    select.value = "always";
+    select.dispatchEvent(new Event("change"));
+    window.plugin.prefs.doubleUp = true;
+  });
+  const tile = page.locator(".de-grid .de-tile");
+  await tile.first().dblclick();
+  await page.mouse.move(0, 0);
+  await tile.first().hover();
+  await page.locator(".de-card").getByText("42", { exact: true }).waitFor();
+  await page.locator(".de-crumb").last().click();
+  assert.equal(await page.locator(".de-browse button").count(), 2);
+  await page.locator(".de-browse button").last().click();
+  assert.equal(await page.evaluate(() => window.calls.at(-1).doc.id), "3");
+  await page.locator(".de-layout").click();
+  await page.waitForFunction(() =>
+    window.menuItems.some((x) => x.label === "Group by"),
+  );
+  await page.evaluate(() =>
+    window.menuItems.find((x) => x.label === "Group by").submenu[3].click(),
+  );
+  const groups = page.locator(".de-group");
+  assert.equal(await groups.count(), 2);
+  await groups.first().click();
+  await page.locator(".de-grid").focus();
+  await page.keyboard.press("Control+a");
+  assert.equal(await page.locator(".de-selected").count(), 1);
+  await groups.first().click();
+  await page.locator(".de-modes").getByTitle("Details view").click();
+  await page.locator(".de-check-all").check();
+  assert.equal(await page.locator(".de-selected").count(), 2);
+  await page.locator(".de-check").first().uncheck();
+  assert.equal(await page.locator(".de-selected").count(), 1);
+  await page.locator(".de-check").first().check();
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: async (value) => (window.copiedPaths = value) },
+    });
+    window.mock.openEmoji = () => {
+      window.iconPicker = true;
+    };
+  });
+  await page.keyboard.press("Control+Shift+c");
+  assert.equal(
+    await page.evaluate(() => window.copiedPaths),
+    "/Book/Parent\n/Book/<b>plain<%2Fb>",
+  );
+  await page.keyboard.press("Alt+i");
+  assert.ok(await page.evaluate(() => window.iconPicker));
+  await page.keyboard.press("F2");
+  const form = page.locator(".de-form[open]"),
+    mode = form.locator("select");
+  const apply = form.locator("footer button").last();
+  for (const [key, pattern, replacement, expected] of [
+    ["prefix", "New ", null, "New Parent"],
+    ["suffix", "!", null, "Parent!"],
+    ["replaceText", "Par", "T", "Tent"],
+    ["removeText", "ent", null, "Par"],
+    ["numbering", "4", "2", "04 - Parent"],
+    ["regex", "^(.+)", "$1 notes", "Parent notes"],
+  ]) {
+    await mode.selectOption(key);
+    await form.locator("input").first().fill(pattern);
+    if (replacement) await form.locator("input").nth(1).fill(replacement);
+    await form
+      .locator("section")
+      .getByText(expected, { exact: true })
+      .waitFor();
+  }
+  await form.locator("input").nth(1).fill("same");
+  await form.getByText("Duplicate or empty name").waitFor();
+  assert.ok(await apply.isDisabled());
+  await mode.selectOption("prefix");
+  await form.locator("input").first().fill("New ");
+  await apply.click();
+  assert.equal(await page.evaluate(() => window.writes.length), 0);
+  await apply.click();
+  await form.getByText(/Succeeded 2/).waitFor();
+  await page.keyboard.press("Escape");
+  assert.equal(await page.evaluate(() => window.writes.length), 2);
+  await page.locator(".de-grid").focus();
+  await page.keyboard.press("Control+z");
+  await form.waitFor();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Alt+ArrowUp");
+  await tile.getByText("Book").waitFor();
+  await page.keyboard.press("Alt+ArrowLeft");
+  await tile.getByText("Parent").waitFor();
+  await page.keyboard.press("Alt+ArrowRight");
+  await tile.getByText("Book").waitFor();
+  await page.locator(".de-recent-list").getByText("Pinned leaf").waitFor();
+  await page.locator(".de-recent-list button").last().click();
+  assert.equal(await page.evaluate(() => window.plugin.prefs.opened.length), 0);
+  await page.getByTitle("Quick access", { exact: true }).click();
+  await page.keyboard.press("Escape");
+  await tile.first().dblclick();
+  await page.getByTitle("Quick access", { exact: true }).click();
+  await page.waitForFunction(
+    () => window.menuItems[0]?.label === "Pin current folder",
+  );
+  await page.evaluate(() => window.menuItems[0].click());
+  await page.getByTitle("Home", { exact: true }).click();
+  const pin = page.locator(".de-pin");
+  await pin.getByText("Book").click({ button: "right" });
+  await page.evaluate(() =>
+    window.menuItems.find((x) => x.label === "Rename shortcut").click(),
+  );
+  await form.locator("input").fill("Custom");
+  await form.locator("input").press("Enter");
+  await pin.getByText("Custom").waitFor();
+  assert.equal(await tile.first().getAttribute("aria-label"), "Book");
+  assert.deepEqual(errors, []);
 });

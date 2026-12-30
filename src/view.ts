@@ -1,3 +1,7 @@
+import { Batch } from "./batch";
+import { browse, Hover } from "./tools";
+import { groups, grouping } from "./groups";
+import { Recent } from "./recent";
 import { lookup, highlight, Search, Scope, scopes } from "./search";
 import { templates, picker, fromTemplate } from "./templates";
 import { segment } from "./address";
@@ -71,6 +75,7 @@ export class Explorer {
     private host: Element,
     private plugin: DocumentExplorer,
   ) {
+    this.batch = new Batch(plugin, (run) => this.change(run));
     this.t = plugin.i18n;
     this.scope = plugin.prefs.scope;
     this.body = plugin.prefs.body;
@@ -90,9 +95,125 @@ export class Explorer {
       plugin,
       (pin, fromHome) => this.visit(pin, fromHome),
       () => this.refreshPins(),
+      (id) => this.reveal(id),
+      (id) => openDocument(this.plugin, id),
     );
   }
 
+  private batch: Batch;
+  private hover = new Hover();
+  private recentList = new Recent();
+  private recentRoot = node("div", "de-recent");
+  private folds = new Map<string, Set<string>>();
+  private labels: string[] = [];
+  private get folded() {
+    const id =
+      (this.current.trail.at(-1)?.id || "") + ":" + this.viewPrefs.groupBy;
+    if (!this.folds.has(id)) this.folds.set(id, new Set());
+    return this.folds.get(id)!;
+  }
+  refreshRecent() {
+    if (this.active && !this.target.book && !this.results && !this.busy)
+      this.sections();
+  }
+  private groupOptions() {
+    const t = this.t;
+    return {
+      label: t.groupBy,
+      disabled: !this.target.book || !!this.results,
+      submenu: [
+        ...grouping.map((key) => ({
+          label: t[key],
+          checked: this.viewPrefs.groupBy === key,
+          click: () => {
+            this.viewPrefs.groupBy = key;
+            this.redraw();
+          },
+        })),
+        ...[true, false].map((collapse) => ({
+          label: collapse ? t.foldAll : t.expandAll,
+          disabled: !this.labels.length,
+          click: () => {
+            this.folded.clear();
+            if (collapse)
+              for (const label of this.labels) this.folded.add(label);
+            this.redraw();
+          },
+        })),
+      ],
+    };
+  }
+  private async dropdown(anchor: HTMLElement, trail: Crumb[], current: string) {
+    const seq = this.sequence;
+    try {
+      const items = trail.length
+        ? await this.directory(trail)
+        : await notebooks();
+      if (!this.active || seq !== this.sequence || !anchor.isConnected) return;
+      browse(
+        anchor,
+        items
+          .slice()
+          .sort((a, b) => Number(!!b.subFileCount) - Number(!!a.subFileCount)),
+        !trail.length,
+        current,
+        this.plugin,
+        (x) => {
+          if (x.encrypted && !x.unlocked) return showMessage(this.t.locked);
+          if (trail.length && !x.subFileCount) {
+            void openDocument(this.plugin, x.id);
+            return;
+          }
+          void this.go(
+            place([
+              ...trail,
+              { id: x.id, name: x.name, path: trail.length ? x.path : "/" },
+            ]),
+          );
+        },
+      );
+    } catch {
+      showMessage(this.t.error);
+    }
+  }
+  private directories = new Map<
+    string,
+    { stamp: number; items: Promise<Item[]> }
+  >();
+  private directory(trail: Crumb[], fresh = false) {
+    const book = trail[0].id,
+      path = trail.at(-1)!.path,
+      key = book + path;
+    const hit = this.directories.get(key);
+    if (!fresh && hit && Date.now() - hit.stamp < 5000) return hit.items;
+    const items = children(book, path);
+    if (this.directories.size >= 8)
+      this.directories.delete(this.directories.keys().next().value!);
+    this.directories.set(key, { stamp: Date.now(), items });
+    items.catch(() => {
+      if (this.directories.get(key)?.items === items)
+        this.directories.delete(key);
+    });
+    return items;
+  }
+  private check(item?: Item) {
+    const box = node("input", item ? "de-check" : "de-check-all");
+    box.type = "checkbox";
+    box.setAttribute("aria-label", item?.name || this.t.all);
+    box.ondblclick = (e) => e.stopPropagation();
+    box.onclick = (e) => {
+      e.stopPropagation();
+      if (this.busy) return;
+      const ids = new Set(this.ids);
+      if (!item) this.paint(box.checked ? this.items.map((x) => x.id) : []);
+      else {
+        if (box.checked) ids.add(item.id);
+        else ids.delete(item.id);
+        this.paint([...ids], undefined, "preserve");
+      }
+    };
+    return box;
+  }
   private history: Quick;
   private preview: Preview;
   private native?: { item: Item; event: MouseEvent };
@@ -236,6 +357,8 @@ export class Explorer {
           : this.t.failed,
       );
     } finally {
+      this.directories.clear();
+      this.hover.clear();
       this.writing = false;
       if (this.active) {
         await this.go(this.current, "refresh");
@@ -330,6 +453,10 @@ export class Explorer {
     this.items.forEach((item, i) => {
       const el = this.grid.children[i];
       const on = this.ids.has(item.id);
+      if (this.plugin.prefs.checkMode !== "off") {
+        const check = el.querySelector<HTMLInputElement>(".de-check");
+        if (check) check.checked = on;
+      }
       if (el.getAttribute("aria-pressed") === String(on)) return;
       el.classList.toggle("de-selected", on);
       el.setAttribute("aria-pressed", String(on));
@@ -350,6 +477,11 @@ export class Explorer {
         250,
       );
     } else if (!canOpen || intent !== "preserve") this.refreshPreview();
+    const master = this.grid.querySelector<HTMLInputElement>(".de-check-all");
+    if (master) {
+      master.checked = ids.length === this.items.length && !!ids.length;
+      master.indeterminate = !!ids.length && ids.length < this.items.length;
+    }
     this.count.textContent =
       (this.query && !this.results
         ? this.t.found + " " + this.items.length + " / " + this.all.length
@@ -357,6 +489,22 @@ export class Explorer {
       " " +
       (this.target.book || this.results ? this.t.items : this.t.bookCount) +
       (ids.length ? "  ·  " + this.t.selected + " " + ids.length : "");
+    if (ids.length && this.plugin.prefs.showTotal && this.target.book) {
+      const selected = this.group;
+      if (selected.length && selected.every((x) => x.size != null)) {
+        const bytes = selected.reduce((sum, x) => sum + x.size!, 0);
+        this.count.textContent +=
+          " · " +
+          this.t.totalSize +
+          " " +
+          (bytes < 1024
+            ? bytes + " B"
+            : bytes < 1048576
+              ? (bytes / 1024).toFixed(1) + " KB"
+              : (bytes / 1048576).toFixed(2) + " MB");
+      }
+    }
+    this.count.title = this.count.textContent;
     this.remember();
   }
   private pick(item: Item, e: MouseEvent | KeyboardEvent) {
@@ -447,6 +595,8 @@ export class Explorer {
     } else if (item && mode === "inside")
       this.transfer(items, { book, parent: item.id });
     else if (item) {
+      if (this.viewPrefs.groupBy !== "ungrouped")
+        return showMessage(this.t.groupHint);
       if (this.query) return showMessage(this.t.filterSort);
       if (this.viewPrefs.sort !== "original" || this.viewPrefs.first)
         return showMessage(this.t.sortHint);
@@ -536,6 +686,15 @@ export class Explorer {
       },
     );
   }
+  private get canUndoRename() {
+    const undo = this.batch.undo;
+    return (
+      !!undo &&
+      !this.results &&
+      undo.book === this.target.book &&
+      undo.path === this.current.trail.at(-1)?.path
+    );
+  }
   private keys(e: KeyboardEvent) {
     if (
       !this.busy &&
@@ -551,18 +710,62 @@ export class Explorer {
       return;
     }
     if ((e.target as Element).closest(".de-preview")) return;
-    if (this.busy || e.isComposing || e.altKey || e.target === this.range)
-      return;
+    if (this.busy || e.isComposing || e.target === this.range) return;
     if (
-      e.target instanceof HTMLInputElement ||
-      (e.target as Element).closest(".de-pins,.de-heading")
+      (e.target instanceof HTMLInputElement &&
+        !e.target.matches(".de-check,.de-check-all")) ||
+      (e.target as Element).closest(
+        ".de-pins,.de-heading,.de-recent,.de-browse,.de-options,textarea,select,[contenteditable=true]",
+      )
     )
       return;
     const item = this.selected;
     const ctrl = e.ctrlKey || e.metaKey;
     const key = e.key.toLowerCase();
-    if (e.repeat && ["delete", "v", "x", "c"].includes(key)) {
+    if (e.altKey) {
+      if (ctrl || e.shiftKey) return;
+      const trail = this.current.trail;
+      if (
+        key === "i" &&
+        !this.results &&
+        this.target.book &&
+        this.ids.size > 1
+      ) {
+        if (!e.repeat) {
+          const rect = (
+            this.grid.querySelector(".de-selected") || this.grid
+          ).getBoundingClientRect();
+          this.batch.icons(this.group, this.target.book, trail.at(-1)!.path, {
+            x: Math.max(0, rect.left),
+            y: Math.max(0, rect.top),
+          });
+        }
+      } else if (key === "arrowleft" && this.past.length)
+        void this.go(this.past.at(-1)!, "back");
+      else if (key === "arrowright" && this.future.length)
+        void this.go(this.future.at(-1)!, "forward");
+      else if (key === "arrowup" && trail.length)
+        void this.go(place(trail.slice(0, -1)));
+      else return;
       e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    if (e.repeat && ["delete", "v", "x", "c", "f2", "z"].includes(key)) {
+      e.preventDefault();
+      return;
+    }
+    if (ctrl && e.shiftKey && key === "c") {
+      const paths = this.group.map((x) =>
+        x.folder
+          ? x.folder + "/" + segment(x.name)
+          : pathOf([...this.current.trail, x]),
+      );
+      void this.copy(
+        paths.length ? paths.join("\n") : pathOf(this.current.trail),
+      );
+      e.preventDefault();
+      e.stopPropagation();
       return;
     }
     if (
@@ -590,6 +793,21 @@ export class Explorer {
     else if (ctrl && key === "c" && item && this.target.book)
       this.cut(this.group, true);
     else if (ctrl && e.shiftKey && key === "n") this.edit();
+    else if (ctrl && !e.shiftKey && key === "z" && this.canUndoRename)
+      this.batch.revert();
+    else if (
+      key === "f2" &&
+      !ctrl &&
+      !e.shiftKey &&
+      this.ids.size > 1 &&
+      this.target.book
+    )
+      this.batch.rename(
+        this.group,
+        this.all,
+        this.target.book,
+        this.current.trail.at(-1)!.path,
+      );
     else if (key === "f2" && item && this.ids.size === 1) this.edit(item);
     else if (key === "delete" && item && this.target.book)
       this.remove(this.group, false);
@@ -693,7 +911,11 @@ export class Explorer {
     };
     const clipped = this.clip;
     if (!item) {
-      add(t.copyPath, () => this.copy(pathOf(this.current.trail)));
+      add(
+        t.copyPath,
+        () => this.copy(pathOf(this.current.trail)),
+        "Ctrl+Shift+C",
+      );
       if (!book)
         add(
           t.all,
@@ -729,6 +951,9 @@ export class Explorer {
         label: t.sort,
         submenu: this.orderOptions(),
       });
+      if (!book) menu.addItem(this.groupOptions());
+      if (this.canUndoRename)
+        add(t.undoRename, () => this.batch.revert(), "Ctrl+Z");
       const folder = this.current.trail.at(-1)?.id;
       if (folder)
         menu.addItem({
@@ -748,10 +973,37 @@ export class Explorer {
     } else {
       const group = this.group;
       const multi = group.length > 1;
-      add(t.copyPath, () =>
-        this.copy(
-          group.map((x) => pathOf([...this.current.trail, x])).join("\n"),
-        ),
+      if (multi && !book) {
+        const path = this.current.trail.at(-1)!.path;
+        const here = this.current;
+        const valid = () =>
+          here === this.current && !this.results && !this.busy;
+        add(
+          t.batchRename,
+          () =>
+            valid() && this.batch.rename(group, this.all, target.book, path),
+          "F2",
+        );
+        add(
+          t.batchIcon,
+          () => valid() && this.batch.icons(group, target.book, path, position),
+          "Alt+I",
+        );
+        add(
+          t.resetIcon,
+          () =>
+            valid() &&
+            this.batch.icons(group, target.book, path, position, true),
+        );
+        menu.addSeparator();
+      }
+      add(
+        t.copyPath,
+        () =>
+          this.copy(
+            group.map((x) => pathOf([...this.current.trail, x])).join("\n"),
+          ),
+        "Ctrl+Shift+C",
       );
       const into = book
         ? { book: item.id }
@@ -896,6 +1148,18 @@ export class Explorer {
       true,
     );
     this.root.onkeydown = (e) => this.keys(e);
+    this.grid.ondblclick = (e) => {
+      if (
+        e.target === this.grid &&
+        this.plugin.prefs.doubleUp &&
+        this.target.book &&
+        !this.query &&
+        !this.busy
+      )
+        void this.go(place(this.current.trail.slice(0, -1)));
+    };
+    this.root.addEventListener("pointerdown", () => this.hover.hide(), true);
+    this.root.addEventListener("contextmenu", () => this.hover.hide(), true);
     this.grid.ondragstart = (e) => e.preventDefault();
     this.grid.onpointerdown = (e) => {
       this.cancelAutoPreview();
@@ -931,6 +1195,7 @@ export class Explorer {
       if (e.target === this.grid) this.paint([]);
     };
     this.grid.onscroll = () => {
+      this.hover.hide();
       if (!this.target.book && !this.results) return;
       this.current.scroll = this.grid.scrollTop;
       this.remember();
@@ -1067,6 +1332,7 @@ export class Explorer {
     const menu = new Menu("de-layout");
     for (const item of this.viewOptions()) menu.addItem(item);
     menu.addSeparator();
+    menu.addItem(this.groupOptions());
     menu.addItem({ label: this.t.sort, submenu: this.orderOptions() });
     const rect = b.getBoundingClientRect();
     menu.open({ x: rect.right, y: rect.bottom + 4, isLeft: true });
@@ -1097,6 +1363,7 @@ export class Explorer {
 
   style() {
     const mode = this.viewPrefs.layout;
+    this.root.dataset.check = this.plugin.prefs.checkMode;
     this.root.dataset.layout = mode;
     this.root.style.setProperty(
       "--de-preview-width",
@@ -1209,8 +1476,21 @@ export class Explorer {
         this.go(place(trail.slice(0, i + 1))),
       );
       if (i < trail.length - 1) part.dataset.level = String(i);
-      path.append(glyph("next"), part);
+      const arrow = tool(
+        "next",
+        t.browseLevel + " · " + (trail[i - 1]?.name || t.home),
+        () => this.dropdown(arrow, trail.slice(0, i), c.id),
+      );
+      arrow.className = "de-crumb";
+      path.append(arrow, part);
     });
+    if (trail.length) {
+      const end = tool("next", t.browseLevel + " · " + trail.at(-1)!.name, () =>
+        this.dropdown(end, trail, ""),
+      );
+      end.className = "de-crumb";
+      path.append(end);
+    }
     bar.append(path);
     bar.onclick = (e) => {
       if (e.target === path || e.target === bar) this.editPath();
@@ -1294,11 +1574,15 @@ export class Explorer {
     );
     layoutButton.className = "de-layout";
     layoutButton.append(glyph("down"));
+    const refresh = tool("refresh", t.refresh, () =>
+      this.go(this.current, "refresh"),
+    );
+    refresh.className = "de-refresh";
     this.nav.replaceChildren(
       prev,
       next,
       up,
-      tool("refresh", t.refresh, () => this.go(this.current, "refresh")),
+      refresh,
       this.creation(),
       bar,
       find,
@@ -1316,7 +1600,7 @@ export class Explorer {
     const prefs = this.plugin.prefs;
     const heading = (
       label: string,
-      key: "foldBooks" | "foldQuick",
+      key: "foldBooks" | "foldQuick" | "foldRecent",
       grid: HTMLElement,
     ) => {
       const b = button(label, label, () => {
@@ -1347,6 +1631,27 @@ export class Explorer {
         this.quickGrid,
       );
     this.home.append(heading(this.t.books, "foldBooks", this.grid), this.grid);
+    this.recentList.invalidate();
+    if (
+      prefs.showRecent &&
+      prefs.recordHistory &&
+      prefs.opened.length &&
+      !this.query
+    ) {
+      const head = heading(this.t.recentDocs, "foldRecent", this.recentRoot);
+      this.home.append(head, this.recentRoot);
+      const load = () => {
+        if (!this.recentRoot.hidden)
+          void this.recentList.draw(
+            this.recentRoot,
+            this.plugin,
+            this.all,
+            (id) => this.reveal(id),
+          );
+      };
+      head.addEventListener("click", load);
+      load();
+    }
     this.home.scrollTop = this.current.scroll;
   }
   private async refreshPins() {
@@ -1626,18 +1931,36 @@ export class Explorer {
     retain: boolean,
     preserve = retain && this.preview.panel.hidden,
   ) {
+    this.hover.hide();
     this.grid.classList.toggle("de-results", !!this.results);
     const query = this.query;
     this.table.reset();
     const path = pathOf(this.current.trail);
     const details = this.viewPrefs.layout === "table";
-    const items = (this.items = ordered(
+    const sorted = ordered(
       this.results ??
         (query
           ? this.all.filter((x) => x.name.toLowerCase().includes(query))
           : this.all),
       this.viewPrefs,
-    ));
+    );
+    const grouped =
+      this.target.book &&
+      !this.results &&
+      this.viewPrefs.groupBy !== "ungrouped"
+        ? groups(sorted, this.viewPrefs.groupBy, this.t)
+        : [];
+    this.labels = grouped.map((g) => g.key);
+    if (!retain && this.current.selected) {
+      const current = grouped.find((g) =>
+        g.list.some((x) => x.id === this.current.selected),
+      );
+      if (current) this.folded.delete(current.key);
+    }
+    const displayed = grouped.filter((g) => !this.folded.has(g.key));
+    const items = (this.items = grouped.length
+      ? displayed.flatMap((g) => g.list)
+      : sorted);
     const book = !this.target.book && !this.results;
     this.grid.replaceChildren(
       ...items.map((item, i) => {
@@ -1668,7 +1991,32 @@ export class Explorer {
         return el;
       }),
     );
-    if (details) this.grid.append(this.table.header(this.viewPrefs));
+    // Keep tile indices stable for marquee and drag hit testing. Headers use CSS order.
+    let offset = 0;
+    grouped.forEach(({ key, label, list }, i) => {
+      const collapsed = this.folded.has(key);
+      const head = button(label + " (" + list.length + ")", label, () => {
+        if (collapsed) this.folded.delete(key);
+        else this.folded.add(key);
+        this.redraw();
+      });
+      head.setAttribute("aria-expanded", String(!collapsed));
+      head.className = "de-group";
+      head.prepend(glyph(collapsed ? "next" : "down"));
+      head.style.order = String(i * 2);
+      this.grid.append(head);
+      if (!collapsed)
+        for (const _ of list)
+          (this.grid.children[offset++] as HTMLElement).style.order = String(
+            i * 2 + 1,
+          );
+    });
+    if (details) {
+      const header = this.table.header(this.viewPrefs);
+      if (!book && !this.results && this.plugin.prefs.checkMode !== "off")
+        header.firstElementChild?.prepend(this.check());
+      this.grid.append(header);
+    }
     if (this.results)
       this.grid.append(
         node(
@@ -1691,8 +2039,19 @@ export class Explorer {
       more.className = "de-more";
       this.grid.append(more);
     }
-    if (!items.length && (!this.results || (!this.message && !this.more)))
-      this.grid.append(node("div", "de-empty", this.t.empty));
+    if (!sorted.length && (!this.results || (!this.message && !this.more))) {
+      const empty = node("div", "de-empty", this.t.empty);
+      if (!book && !this.query && !this.results) {
+        empty.textContent = this.t.emptyDir;
+        const tools = node("div");
+        tools.append(
+          button("＋ " + this.t.newDoc, this.t.newDoc, () => this.edit()),
+          button(this.t.template, this.t.template, () => this.chooseTemplate()),
+        );
+        empty.append(tools);
+      }
+      this.grid.append(empty);
+    }
     const kept = items
       .filter((x) =>
         retain ? this.ids.has(x.id) : x.id === this.current.selected,
@@ -1705,16 +2064,23 @@ export class Explorer {
     );
     this.grid.scrollTop = this.current.scroll;
   }
-  private async go(target: Location, mode = "push"): Promise<void> {
+  private async go(
+    target: Location,
+    mode = "push",
+    passive = false,
+  ): Promise<void> {
     if (!this.active || this.editor || this.writing || this.cancelGesture)
       return;
     clearTimeout(this.timer);
     this.cancelAutoPreview();
     const seq = ++this.sequence;
+    this.recentList.invalidate();
     this.history.invalidate();
     this.quick.invalidate();
     let { trail } = target;
     this.root.setAttribute("aria-busy", "true");
+    this.hover.hide();
+    this.root.classList.toggle("de-refreshing", mode === "refresh");
     try {
       // Resolve saved IDs again so moving or renaming a document does not leave stale breadcrumbs.
       if (trail.length && ["refresh", "back", "forward"].includes(mode)) {
@@ -1726,9 +2092,60 @@ export class Explorer {
         target = { ...target, trail };
       }
       const items = trail.length
-        ? await children(trail[0].id, trail.at(-1)!.path)
+        ? await this.directory(
+            trail,
+            !["back", "forward"].includes(mode) &&
+              !(
+                mode === "push" &&
+                trail.length < this.current.trail.length &&
+                trail.at(-1)?.id === this.current.trail[trail.length - 1]?.id
+              ),
+          )
         : await notebooks();
       if (seq !== this.sequence) return;
+      // Do not rebuild thousands of tiles for an update elsewhere in the workspace.
+      if (
+        passive &&
+        trail.length &&
+        !this.results &&
+        JSON.stringify(trail) === JSON.stringify(this.current.trail) &&
+        items.length === this.all.length
+      ) {
+        const changed = items.filter((x, i) => {
+          const y = this.all[i];
+          return (
+            x.id !== y.id ||
+            x.name !== y.name ||
+            x.path !== y.path ||
+            x.icon !== y.icon ||
+            x.subFileCount !== y.subFileCount ||
+            x.mtime !== y.mtime ||
+            x.size !== y.size ||
+            x.ctime !== y.ctime
+          );
+        });
+        if (!changed.length) return;
+        if (
+          changed.length <= 32 &&
+          !this.query &&
+          this.viewPrefs.groupBy === "ungrouped" &&
+          this.viewPrefs.sort === "original" &&
+          !this.viewPrefs.first &&
+          this.viewPrefs.layout !== "table" &&
+          items.every((x, i) => x.id === this.all[i].id)
+        ) {
+          const old = this.all;
+          this.items = this.all = items;
+          this.items.forEach((x, i) => {
+            if (x === old[i] || !changed.includes(x)) return;
+            const tile = this.tile(x, false);
+            tile.dataset.index = String(i);
+            this.grid.children[i].replaceWith(tile);
+          });
+          this.paint([...this.ids], this.anchor, "preserve");
+          return;
+        }
+      }
       if (mode === "back") {
         this.past.pop();
         this.future.push(this.current);
@@ -1796,7 +2213,10 @@ export class Explorer {
       if (!this.grid.children.length) this.grid.textContent = this.t.error;
       showMessage(this.t.error);
     } finally {
-      if (seq === this.sequence) this.root.removeAttribute("aria-busy");
+      if (seq === this.sequence) {
+        this.root.removeAttribute("aria-busy");
+        this.root.classList.remove("de-refreshing");
+      }
     }
   }
 
@@ -1810,7 +2230,16 @@ export class Explorer {
     el.setAttribute("aria-label", item.name);
     const label = node("span", "de-label", item.name);
     if (item.keyword) highlight(label, item.keyword);
+    if (!book && !this.results && this.plugin.prefs.checkMode !== "off")
+      el.append(this.check(item));
     el.append(iconFor(item, book), label);
+    if (!book && this.plugin.prefs.hoverInfo)
+      this.hover.attach(
+        el,
+        item,
+        this.plugin,
+        () => !!this.busy || !!this.picker?.open,
+      );
     if (item.id === this.current.selected) el.classList.add("de-selected");
     const open = () => openDocument(this.plugin, item.id);
     el.onauxclick = (e) => {
@@ -1850,21 +2279,31 @@ export class Explorer {
     if (!book && item.subFileCount && !this.results) {
       const shortcut = tool("open", this.t.open, open);
       shortcut.addEventListener("dblclick", (e) => e.stopPropagation());
-      el.append(
-        shortcut,
-        node("span", "de-tip", item.subFileCount + " " + this.t.children),
-      );
-    } else label.title = item.name;
+      el.append(shortcut);
+      if (!this.plugin.prefs.hoverInfo)
+        el.append(
+          node("span", "de-tip", item.subFileCount + " " + this.t.children),
+        );
+    } else if (book || !this.plugin.prefs.hoverInfo) label.title = item.name;
     return el;
   }
 
   schedule() {
+    this.directories.clear();
+    this.hover.clear();
     if (this.picker?.open || this.results) return;
     if (!this.active || this.busy) return;
     clearTimeout(this.timer);
-    this.timer = window.setTimeout(() => this.go(this.current, "refresh"), 450);
+    this.timer = window.setTimeout(
+      () => this.go(this.current, "refresh", true),
+      450,
+    );
   }
   dispose() {
+    this.batch.close();
+    this.recentList.invalidate();
+    this.hover.clear();
+    this.directories.clear();
     clearTimeout(this.debounce);
     ++this.generation;
     this.table.reset();
@@ -1873,7 +2312,7 @@ export class Explorer {
     this.started = false;
     clearInterval(this.clock);
     this.history.invalidate();
-    this.quick.invalidate();
+    this.quick.dispose();
     this.address?.close();
     this.cancelGesture?.();
     this.picker?.close();

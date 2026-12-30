@@ -1,3 +1,4 @@
+import { grouping, Grouping } from "./groups";
 import { Item, read } from "./data";
 export const modes = ["large", "small", "list", "table"] as const;
 export type Mode = (typeof modes)[number];
@@ -22,6 +23,7 @@ export const fields = [
 export type Field = (typeof fields)[number];
 export const defaults = fields.slice(0, 4);
 export type Layout = {
+  groupBy: Grouping;
   layout: Mode;
   sort: string;
   desc: boolean;
@@ -30,6 +32,7 @@ export type Layout = {
 };
 export function normalize(raw: Partial<Layout>): Layout {
   return {
+    groupBy: grouping.find((x) => x === raw.groupBy) ?? "ungrouped",
     layout: raw.layout && modes.includes(raw.layout) ? raw.layout : "large",
     sort:
       raw.sort === "ascending" || raw.sort === "descending"

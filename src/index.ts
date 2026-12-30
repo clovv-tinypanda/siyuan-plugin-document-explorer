@@ -1,3 +1,4 @@
+import { grouping, Grouping } from "./groups";
 import { Locate } from "./locate";
 import { Scope, scopes } from "./search";
 import { Layout, modes, fields, defaults, normalize } from "./layout";
@@ -25,9 +26,23 @@ export default class DocumentExplorer extends Plugin {
     preview: "off",
     nativeMenu: true,
     recordHistory: true,
+    showRecent: true,
+    foldRecent: false,
+    allEditors: false,
+    hoverInfo: true,
+    checkMode: "off",
+    doubleUp: false,
+    showTotal: true,
+    confirmBatch: true,
+    opened: [] as { id: string; time: number }[],
     recent: [] as { id: string; book: boolean }[],
     folders: {} as Record<string, Layout>,
-    pins: [] as { id: string; book: boolean }[],
+    pins: [] as {
+      id: string;
+      book: boolean;
+      alias?: string;
+      customIcon?: string;
+    }[],
     foldQuick: false,
     foldBooks: false,
     auto: false,
@@ -74,6 +89,21 @@ export default class DocumentExplorer extends Plugin {
                   p && typeof p.id === "string" && typeof p.book === "boolean",
               )
             : [];
+          for (const pin of this.prefs.pins) {
+            if (typeof pin.alias !== "string") delete pin.alias;
+            if (typeof pin.customIcon !== "string") delete pin.customIcon;
+          }
+          if (!["off", "onHover", "always"].includes(this.prefs.checkMode))
+            this.prefs.checkMode = "off";
+          this.prefs.opened =
+            this.prefs.recordHistory && Array.isArray(data.opened)
+              ? data.opened
+                  .filter(
+                    (x: any) =>
+                      x && typeof x.id === "string" && Number.isFinite(x.time),
+                  )
+                  .slice(0, 100)
+              : [];
           this.prefs.recent =
             this.prefs.recordHistory && Array.isArray(data.recent)
               ? data.recent
@@ -159,6 +189,8 @@ export default class DocumentExplorer extends Plugin {
     this.eventBus.on("click-editortitleicon", this.titleMenu);
     this.eventBus.on("open-menu-doctree", this.treeMenu);
     this.eventBus.on("ws-main", this.onChange);
+    this.eventBus.on("switch-protyle", this.editorSeen);
+    this.eventBus.on("loaded-protyle-static", this.editorSeen);
   }
 
   async onLayoutReady() {
@@ -175,8 +207,30 @@ export default class DocumentExplorer extends Plugin {
       this.launch();
   }
 
-  record(id: string, book: boolean) {
+  private editorSeen = (event: CustomEvent) => {
+    const editor = event.detail?.protyle;
+    const id = editor?.block?.rootID;
+    if (
+      !id ||
+      !this.prefs.allEditors ||
+      this.stopped ||
+      editor.element?.closest?.(".block__popover,.b3-dialog,.render-node")
+    )
+      return;
+    this.record(id, false, true);
+  };
+  refreshRecent() {
+    this.views.forEach((v) => v.refreshRecent());
+  }
+  record(id: string, book: boolean, opened = false) {
     if (!this.prefs.recordHistory) return;
+    if (opened && !book) {
+      this.prefs.opened = [
+        { id, time: Date.now() },
+        ...this.prefs.opened.filter((x) => x.id !== id),
+      ].slice(0, 100);
+      this.refreshRecent();
+    }
     this.prefs.recent = [
       { id, book },
       ...this.prefs.recent.filter((x) => x.id !== id),
@@ -333,7 +387,13 @@ export default class DocumentExplorer extends Plugin {
             | "auto"
             | "status"
             | "rememberSearch"
-            | "autoOpen",
+            | "autoOpen"
+            | "showRecent"
+            | "allEditors"
+            | "hoverInfo"
+            | "doubleUp"
+            | "showTotal"
+            | "confirmBatch",
         ) => {
           const input = document.createElement("input");
           input.type = "checkbox";
@@ -342,7 +402,14 @@ export default class DocumentExplorer extends Plugin {
           input.onchange = () => {
             p[k] = input.checked;
             if (k === "titleButton") this.locations.sync();
-            if (k === "recordHistory" && !input.checked) p.recent = [];
+            if (k === "recordHistory" && !input.checked) {
+              p.recent = [];
+              p.opened = [];
+            }
+            if (k === "recordHistory" || k === "showRecent")
+              this.refreshRecent();
+            if (k === "showTotal" || k === "hoverInfo")
+              this.views.forEach((v) => v.redraw());
             if (k === "rememberSearch")
               this.views.forEach((v) => v.storeSearch());
             save();
@@ -392,7 +459,18 @@ export default class DocumentExplorer extends Plugin {
             toggle("auto");
             toggle("nativeMenu");
             toggle("titleButton");
+          },
+          () => {
             toggle("recordHistory");
+            toggle("showRecent");
+            toggle("allEditors");
+            const clear = el("button", t.clearDocs);
+            clear.onclick = () => {
+              p.opened = [];
+              save();
+              this.refreshRecent();
+            };
+            row(t.recentDocs, clear);
           },
           () => {
             select(t.defaultLayout, modes, p.layout, (v) => {
@@ -401,6 +479,20 @@ export default class DocumentExplorer extends Plugin {
             });
             range("size");
             toggle("status");
+            select(t.groupBy, grouping, p.groupBy, (v) => {
+              p.groupBy = v as Grouping;
+              this.views.forEach((view) => view.redraw());
+            });
+            select(
+              t.checkMode,
+              ["off", "onHover", "always"],
+              p.checkMode,
+              (v) => {
+                p.checkMode = v;
+                this.views.forEach((view) => view.redraw());
+              },
+            );
+            toggle("showTotal");
           },
           () => {
             select(t.previewMode, ["off", "always", "auto"], p.preview, (v) => {
@@ -408,6 +500,7 @@ export default class DocumentExplorer extends Plugin {
               this.views.forEach((view) => view.applyPreviewSetting());
             });
             range("previewWidth");
+            toggle("hoverInfo");
           },
           () => {
             toggle("rememberSearch");
@@ -422,8 +515,40 @@ export default class DocumentExplorer extends Plugin {
             };
             row(t.recentTemplates, clear, t.five);
           },
+          () => {
+            toggle("doubleUp");
+            toggle("confirmBatch");
+            panel.append(el("h3", t.shortcuts), el("small", t.shortcutHint));
+            for (const [name, keys] of [
+              [t.rename + " / " + t.batchRename, "F2"],
+              [t.batchIcon, "Alt+I"],
+              [t.copyPath, "Ctrl+Shift+C"],
+              [t.undoRename, "Ctrl+Z"],
+              [t.back + " / " + t.forward + " / " + t.up, "Alt+← / → / ↑"],
+              [t.address, "Ctrl+L"],
+              [t.search, "Ctrl+F"],
+              [t.preview, "Alt+P"],
+              [t.refresh, "F5"],
+              [t.newDoc + " / " + t.newBook, "Ctrl+Shift+N"],
+              [t.newTab, "Ctrl+Enter"],
+              [t.newWindow, "Shift+Enter"],
+              [t.all, "Ctrl+A"],
+              [t.cut, "Ctrl+X"],
+              [t.copyDoc, "Ctrl+C"],
+              [t.paste, "Ctrl+V"],
+              [t.delete, "Delete"],
+            ])
+              row(name, el("kbd", keys));
+          },
         ];
-        [t.general, t.viewsTab, t.preview, t.searchTab].forEach((label, i) => {
+        [
+          t.general,
+          t.homeTab,
+          t.viewsTab,
+          t.preview,
+          t.searchTab,
+          t.manageTab,
+        ].forEach((label, i) => {
           const b = document.createElement("button");
           b.textContent = label;
           b.type = "button";
@@ -448,6 +573,8 @@ export default class DocumentExplorer extends Plugin {
     this.eventBus.off("click-editortitleicon", this.titleMenu);
     this.eventBus.off("open-menu-doctree", this.treeMenu);
     this.eventBus.off("ws-main", this.onChange);
+    this.eventBus.off("switch-protyle", this.editorSeen);
+    this.eventBus.off("loaded-protyle-static", this.editorSeen);
     this.views.forEach((view) => view.dispose());
     this.views.clear();
     if (this.timer) this.save(true);

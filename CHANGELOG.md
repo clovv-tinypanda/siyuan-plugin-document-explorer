@@ -1,5 +1,11 @@
 # Document Explorer
 
+## 1.5.0
+
+新增地址栏下拉导航、分组视图、首页最近文档、快捷方式自定义、悬停信息、复选框、批量重命名与撤销、批量设置图标。优化目录缓存、状态栏和空目录操作，设置分为六类。 新增批量操作及目录导航快捷键，在「设置 → 操作与管理」提供速查表。修复使用复选框选择文档后快捷键失效的问题。
+
+Added breadcrumb navigation, grouping, recent documents, shortcut customization, hover information, checkboxes, bulk rename with undo and bulk icon changes. Improved folder caching, status and empty states, and organized settings into six categories. Added bulk action and navigation shortcuts, a shortcut reference in Settings → Actions, and a fix for shortcuts after checkbox selection.
+
 ## 1.4.3
 
 更新集市和中英文 README 的宣传图，展示大图标视图与「旅行手记」正文预览。插件功能不变。

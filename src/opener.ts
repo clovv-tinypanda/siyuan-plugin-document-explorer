@@ -12,7 +12,7 @@ export function openDocument(
   id: string,
   mode = plugin.prefs.mode,
 ) {
-  plugin.record(id, false);
+  plugin.record(id, false, true);
   if (mode === "window" && desktop()) return openWindow({ doc: { id } });
   return openTab({ app: plugin.app, doc: { id }, removeCurrentTab: false });
 }
